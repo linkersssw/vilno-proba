@@ -1,8 +1,8 @@
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { alignOf, roleSize } from '../core/css';
 import { href, kindName, roles, ROOT, titleOf, type BoxNode, type ImageNode, type Layout, type Look, type Node, type Role, type Step, type TextNode, type Tone } from '../core/model';
 import { evenCols, isTop, parentOf } from '../core/ops';
-import { photoUrl } from './assets';
+import { Photos } from './Photos';
 import { Check, Choice, Field, Label, More, PhotoInput, Pick } from './controls';
 import { Icon } from './Icon';
 import { Palette } from './Palette';
@@ -65,25 +65,12 @@ export function NodePanel() {
   }
 
   function imageSettings(item: ImageNode) {
-    const src = item.src && photoUrl(item.src);
-    const aim = (event: MouseEvent<HTMLButtonElement>) => {
-      const rect = event.currentTarget.getBoundingClientRect();
-      if (!event.detail) return;
-      patch(item.id, { focus: [Math.round((event.clientX - rect.left) / rect.width * 100), Math.round((event.clientY - rect.top) / rect.height * 100)] });
-    };
     return <>
-      <PhotoButton label={item.src ? 'Замінити фото' : 'Вибрати фото'} onPick={photo => patch(item.id, { src: photo, focus: [50, 50] })} />
+      <Photos key={item.id} item={item} crop={!!look.ratio} />
       <Choice label="Форма" value={look.ratio ?? 'own'} reset={back('ratio')} options={{ own: 'Своя', square: '1:1', landscape: '4:3', wide: '16:9', portrait: '3:4' }} onChange={ratio => give({ ratio: ratio === 'own' ? undefined : ratio })} />
-      {src && look.ratio && (
-        <div className="group">
-          <Label text="Найважливіше місце" />
-          <button type="button" className="focus" aria-label="Натисніть на найважливіше місце фото" onClick={aim}><img src={src} alt="" draggable={false} /><i style={{ left: `${item.focus[0]}%`, top: `${item.focus[1]}%` }} /></button>
-        </div>
-      )}
       {size()}
       {look.size && align()}
       <Choice label="Кути" value={look.round ?? 'theme'} options={{ theme: 'Як у темі', none: 'Прямі', full: 'Коло' }} onChange={round => give({ round: round === 'theme' ? undefined : round })} />
-      <Field label="Що на фото" value={item.alt} hint="Для тих, хто слухає сторінку" onChange={alt => patch(item.id, { alt }, 'alt')} />
       <More changed={!!item.link || !!look.hidden}><LinkField value={item.link} onChange={link => patch(item.id, { link }, 'link')} />{rest()}</More>
     </>;
   }

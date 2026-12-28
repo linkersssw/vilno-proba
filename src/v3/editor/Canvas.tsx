@@ -13,18 +13,21 @@ import { fontCss } from './fonts';
 import { Icon } from './Icon';
 import { Overlay } from './Overlay';
 import { EditLabel, EditText } from './RichText';
-import { add, get, note, onKey, patch, pickAt, pickDeeper, select, set, useEditor } from './store';
+import { addSlides } from './Photos';
+import { add, get, note, onKey, pickAt, pickDeeper, select, set, useEditor } from './store';
 
 /** Порожнє фото саме пропонує себе заповнити. Повз кнопку його, як і все інше, просто вибирають. */
-const NoImage = ({ node }: { node: ImageNode }) => <label className="pick-photo"><Icon name="image" size={24} /><span>Вибрати фото</span><PhotoInput onPick={src => patch(node.id, { src, focus: [50, 50] })} /></label>;
-const edit: EditParts = { Text: EditText, Label: EditLabel, NoImage };
+const NoImage = ({ node }: { node: ImageNode }) => <label className="pick-photo"><Icon name="image" size={24} /><span>Вибрати фото</span><PhotoInput multiple onPick={sources => addSlides(node.id, sources)} /></label>;
+const edit: EditParts = { Text: EditText, Label: EditLabel, NoImage, onFrame(id, index) {
+  set({ slide: { id, index } });
+} };
 const BLANK = '<!DOCTYPE html><html lang="uk"><head><meta charset="utf-8"></head><body></body></html>';
 /** Вужче комп’ютерну сторінку не показуємо, а зменшуємо цілою: інакше вона вдавала б планшет. */
 const DESKTOP = 1200;
 
 /** Жива сторінка в рамці. Усе редакторське малює Overlay поверх, тому сама сторінка така, як у відвідувача. */
 export function Canvas() {
-  const { page, device, sample, reveal, selected, target, menu, panelOpen, panel, note: message } = useEditor();
+  const { page, slide, device, sample, reveal, selected, target, menu, panelOpen, panel, note: message } = useEditor();
   const inspected = panelOpen && panel === 'node' && selected ? page.nodes[selected] : undefined;
   usePhotos();
   const [doc, setDoc] = useState<Document | null>(null);
@@ -92,6 +95,7 @@ export function Canvas() {
 
   const idAt = (target: EventTarget) => (target as Element).closest?.<HTMLElement>('[data-id]')?.dataset.id ?? null;
   function click(event: MouseEvent) {
+    if ((event.target as Element).closest('.carousel button')) return;
     if ((event.target as Element).closest('a')) event.preventDefault();
     select(pickAt(idAt(event.target)), 'canvas');
   }
@@ -109,6 +113,7 @@ export function Canvas() {
     doc!.getSelection()?.removeAllRanges();
   }
   function press(event: PointerEvent) {
+    if ((event.target as Element).closest('.carousel')) return;
     const id = pickAt(idAt(event.target));
     const node = id ? get().page.nodes[id] : undefined;
     if (!node || event.pointerType !== 'mouse' || (event.target as Element).closest('[contenteditable]')) return;
@@ -129,7 +134,7 @@ export function Canvas() {
               <div onClick={click} onDoubleClick={deeper} onMouseDown={leaveText} onPointerDown={press} onPointerLeave={() => get().hover && set({ hover: null })}
                 onFocus={event => { if ((event.target as HTMLElement).isContentEditable) select(idAt(event.target), 'canvas'); }}
                 onPointerOver={event => { if (event.pointerType === 'touch') return; const id = pickAt(idAt(event.target)); if (id !== get().hover) set({ hover: id }); }}>
-                <PageView page={page} photo={photoUrl} edit={edit} />
+                <PageView page={page} photo={photoUrl} edit={{ ...edit, slide }} />
               </div>
               <Overlay doc={doc} scale={scale} />
             </>, doc.body)}

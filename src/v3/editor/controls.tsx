@@ -53,12 +53,19 @@ export function More({ changed, children }: { changed: boolean; children: ReactN
 }
 
 /** Саме поле файла. Кнопку навколо нього малює той, хто його показує. */
-export function PhotoInput({ onPick }: { onPick: (src: string) => void }) {
-  return <input type="file" accept="image/*" onChange={async event => {
-    const file = event.target.files?.[0];
+type PhotoPicker = { multiple?: false; onPick: (src: string) => void } | { multiple: true; onPick: (sources: string[]) => void };
+export function PhotoInput(props: PhotoPicker) {
+  return <input type="file" accept="image/*" multiple={props.multiple} onChange={async event => {
+    const files = Array.from(event.target.files ?? []);
     event.target.value = '';
-    if (!file) return;
-    try { onPick(await addPhoto(file)); } catch { note('Не вдалося прочитати це фото. Спробуйте інше.'); }
+    const sources: string[] = [];
+    // На телефоні декодуємо лише одну велику світлину за раз.
+    for (const file of files) {
+      try { sources.push(await addPhoto(file)); } catch { note('Не вдалося прочитати фото. Спробуйте інше.'); }
+    }
+    if (!sources.length) return;
+    if (props.multiple) props.onPick(sources);
+    else props.onPick(sources[0]!);
   }} />;
 }
 

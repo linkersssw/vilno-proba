@@ -54,7 +54,18 @@ interface Base {
 }
 export interface BoxNode extends Base { kind: 'box'; children: string[]; photo?: string }
 export interface TextNode extends Base { kind: 'text'; role: Role; list?: 'bullet' | 'number'; runs: Run[] }
-export interface ImageNode extends Base { kind: 'image'; src: string; alt: string; focus: [number, number]; link: string }
+export interface Slide { src: string; alt: string; focus: [number, number] }
+export interface ImageNode extends Base, Slide {
+  kind: 'image';
+  link: string;
+  /** Перше фото залишається на місці, як у старих сторінках. */
+  slides?: Slide[];
+  effect?: 'fade' | 'slide' | 'zoom';
+  seconds?: 0 | 3 | 5 | 7;
+  indicator?: 'dots' | 'count' | 'none';
+  arrows?: boolean;
+}
+export const photosOf = ({ src, alt, focus, slides }: ImageNode): Slide[] => [{ src, alt, focus }, ...slides ?? []];
 export interface ButtonNode extends Base { kind: 'button'; label: string; link: string }
 export interface LineNode extends Base { kind: 'line' }
 export type Node = BoxNode | TextNode | ImageNode | ButtonNode | LineNode;

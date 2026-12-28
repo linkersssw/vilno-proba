@@ -1,11 +1,14 @@
-import type { ComponentType, ReactNode } from 'react';
-import { href, lookOn, plain, ROOT, type ButtonNode, type ImageNode, type Node, type Page, type Run, type TextNode } from './model';
+import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
+import { slider } from './slider.js';
+import { photosOf, href, lookOn, plain, ROOT, type ButtonNode, type ImageNode, type Node, type Page, type Run, type TextNode } from './model';
 import { linesOf } from './richText';
 
 /** Чим редактор підміняє показ. Без цього виходить сторінка, яку бачить відвідувач. */
 export interface EditParts {
   Text: ComponentType<{ node: TextNode }>;
   Label: ComponentType<{ node: ButtonNode }>;
+  slide?: { id: string; index: number };
+  onFrame: (id: string, index: number) => void;
   NoImage: ComponentType<{ node: ImageNode }>;
 }
 interface Props { page: Page; photo: (src: string) => string | undefined; edit?: EditParts }
@@ -75,10 +78,48 @@ function RunView({ run, page }: { run: Run; page: Page }) {
 }
 
 function ImageView({ node, mark, page, photo, edit }: Props & { node: ImageNode; mark: object }) {
+  if (node.slides?.length) {
+    const slides = photosOf(node).map(p => ({ ...p, src: photo(p.src) })).filter(p => p.src);
+    if (slides.length > 1) return <Carousel node={node} mark={mark} page={page} edit={edit} slides={slides} />;
+  }
   const src = node.src && photo(node.src);
   if (!src) return edit ? <div {...mark} className="image no-image" data-ratio={lookOn(node, 'desktop').ratio}><edit.NoImage node={node} /></div> : null;
   const style = { objectPosition: `${node.focus[0]}% ${node.focus[1]}%` };
   const link = !edit && href(page, node.link);
   if (link) return <a {...mark} className="image" href={link} style={style}><img src={src} alt={node.alt} style={style} /></a>;
   return <img {...mark} className="image" src={src} alt={node.alt} style={style} draggable={false} />;
+}
+
+function Carousel({ node, mark, page, edit, slides }: Pick<Props, 'page' | 'edit'> & {
+  node: ImageNode; mark: object; slides: { src?: string; alt: string; focus: number[] }[];
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const control = useRef<ReturnType<typeof slider>>(undefined);
+  const count = slides.length;
+  const index = edit?.slide?.id === node.id ? Math.min(edit.slide.index, count - 1) : 0;
+  const onFrame = edit?.onFrame;
+  useEffect(() => {
+    if (!onFrame) return;
+    const instance = slider(root.current!, index, i => onFrame(node.id, i));
+    control.current = instance;
+    return () => instance.destroy();
+  }, [node.id, onFrame, count, node.indicator, node.seconds]);
+  useEffect(() => { control.current?.show(index); }, [index]);
+  const link = !edit && href(page, node.link);
+  const frames = slides.map(({ src, alt, focus }, i) => (
+    <img key={i} className="frame" src={src} alt={alt} draggable={false} aria-hidden={i !== 0}
+      style={{ objectPosition: `${focus[0]}% ${focus[1]}%` }} />
+  ));
+  return <div {...mark} ref={root} className="image carousel" role="group" aria-label="Слайдер фото" tabIndex={0}
+    data-effect={node.effect} data-seconds={node.seconds ?? 0}>
+    {link ? <a className="frames" href={link} draggable={false}>{frames}</a> : <div className="frames">{frames}</div>}
+    {node.arrows !== false && <>
+      <button type="button" aria-label="Попереднє фото" data-step="-1" />
+      <button type="button" aria-label="Наступне фото" data-step="1" />
+    </>}
+    {node.indicator !== 'none' && (node.indicator === 'count'
+      ? <span className="counter">1 / {count}</span>
+      : <span className="dots" aria-hidden="true">{slides.map((_, i) => <i key={i} className={i ? '' : 'active'} />)}</span>)}
+    {!!node.seconds && <button type="button" className="play" aria-label="Пауза" />}
+  </div>;
 }

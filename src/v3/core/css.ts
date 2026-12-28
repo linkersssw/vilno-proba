@@ -93,6 +93,7 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
     }
     case 'image': {
       if (look.ratio) css['aspect-ratio'] = ratios[look.ratio];
+      if (node.slides?.length && look.round === 'full') css['--play-inset'] = '17%';
       css['border-radius'] = look.round === 'none' ? '0' : look.round === 'full' ? '50%' : 'var(--round)';
       break;
     }

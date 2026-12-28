@@ -32,3 +32,31 @@ a.button:hover { filter: brightness(1.08); }
 :focus-visible { outline: 3px solid var(--hot); outline-offset: 3px; }
 
 .rule { height: 1px; border: 0; margin: 0; background: var(--line); }
+
+/* Перше фото тримає висоту, навіть коли видно інше. */
+.carousel { position: relative; overflow: hidden; touch-action: pan-y pinch-zoom; user-select: none; container-type: inline-size; }
+.frames { display: block; aspect-ratio: inherit; }
+.frame { display: block; width: 100%; object-fit: cover; pointer-events: none; }
+.frame:first-child { position: relative; aspect-ratio: inherit; }
+.frame:not(:first-child) { position: absolute; inset: 0; height: 100%; }
+.frame[aria-hidden=true] { opacity: 0; }
+.carousel button, .counter, .dots { position: absolute; display: flex; align-items: center; justify-content: center; background: #101716b8; color: white; border: 0; border-radius: 24px; }
+.carousel button { top: 50%; translate: 0 -50%; width: 44px; height: 44px; padding: 0; cursor: pointer; }
+.carousel button:hover { background: #101716ed; }
+.carousel :focus-visible { outline: 3px solid white; outline-offset: -4px; }
+.carousel [data-step="-1"] { left: 3%; }
+.carousel [data-step="1"] { right: 3%; }
+.carousel [data-step]::before { content: ''; width: 12px; height: 12px; border-top: 2px solid; border-right: 2px solid; rotate: 45deg; margin-right: 5px; }
+.carousel [data-step="-1"]::before { rotate: -135deg; margin: 0 0 0 5px; }
+.carousel .play { right: var(--play-inset, 3%); top: auto; bottom: var(--play-inset, 4%); translate: none; }
+.play::before { content: ''; border: 8px solid transparent; border-left: 12px solid; border-right: none; margin-left: 3px; }
+.play[data-playing=true]::before { height: 14px; width: 11px; border: solid; border-width: 0 4px; margin: 0; }
+.counter, .dots { bottom: 5%; left: 50%; translate: -50%; padding: 6px 10px; pointer-events: none; font: 600 13px/1.2 var(--body); }
+.dots { gap: 5px; max-width: 52%; }
+.dots i { background: white; opacity: .52; width: 6px; height: 6px; border-radius: 6px; }
+.dots .active { opacity: 1; width: 15px; min-width: 6px; }
+@container (width < 250px) {
+  .carousel button[data-step] { top: 50%; }
+  .carousel .play { right: calc(50% - 22px); top: 50%; bottom: auto; translate: 0 -50%; }
+  .carousel .dots, .carousel .counter { bottom: 3%; }
+}

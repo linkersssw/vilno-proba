@@ -28,6 +28,7 @@ export interface State extends Snap {
   hint: Place | null;
   /** Показати це на сторінці, навіть якщо воно за краєм екрана. Щоразу новий об’єкт, щоб спрацювало й двічі поспіль. */
   reveal: { id: string } | null;
+  slide?: { id: string; index: number };
   saved: boolean;
   note: Note | null;
 }
@@ -45,7 +46,7 @@ function load(sample: string): Page {
   }
 }
 
-const fresh = (sample: string) => ({ sample, page: load(sample), selected: null, past: [], future: [], hover: null, target: null, menu: false, drop: null, dragging: false, lifted: null, hint: null, reveal: null, saved: true, note: null });
+const fresh = (sample: string) => ({ sample, slide: undefined, page: load(sample), selected: null, past: [], future: [], hover: null, target: null, menu: false, drop: null, dragging: false, lifted: null, hint: null, reveal: null, saved: true, note: null });
 
 const LAST = 'vilno-proba-3-last';
 const first = localStorage.getItem(LAST) ?? '';

@@ -1,4 +1,4 @@
-import { flowOf, hex, lookOn, naturalOnPhone, newId, ROOT, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
+import { flowOf, hex, lookOn, naturalOnPhone, newId, ROOT, type Slide, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
 
 /* Дії над деревом. Кожна бере сторінку й повертає нову, стару не міняє: на цьому тримається «Скасувати». */
 
@@ -37,6 +37,12 @@ const put = (page: Page, ...nodes: Node[]): Page => ({ ...page, nodes: { ...page
 export function patch(page: Page, id: string, change: object): Page {
   const node = page.nodes[id];
   return node ? put(page, { ...node, ...change } as Node) : page;
+}
+
+export function setPhotos(page: Page, id: string, [first, ...slides]: Slide[]): Page {
+  if (page.nodes[id]?.kind !== 'image' || !first) return page;
+  const { src, alt, focus } = first;
+  return patch(page, id, { src, alt, focus, slides: slides.length ? slides : undefined });
 }
 
 /** На телефоні природний розмір може відрізнятися від заданого на комп’ютері. */
@@ -267,6 +273,17 @@ export function repair(raw: unknown, fallback: Page): Page {
     const node = saved.nodes![id];
     if (!node || nodes[id] || !kinds.has(node.kind)) return false;
     nodes[id] = { ...node, id, look: node.look ?? {} };
+    if (node.kind === 'image' && node.slides !== undefined) {
+      const slides = Array.isArray(node.slides) ? node.slides.filter(s => typeof s?.src === 'string' && s.src &&
+        typeof s.alt === 'string' && Array.isArray(s.focus) && s.focus.length === 2 && s.focus.every(Number.isFinite)) : [];
+      nodes[id] = {
+        ...node, id, look: node.look ?? {}, slides: slides.length ? slides : undefined,
+        seconds: [0, 3, 5, 7].includes(node.seconds ?? 0) ? node.seconds : undefined,
+        effect: ['fade', 'slide', 'zoom'].includes(node.effect ?? '') ? node.effect : undefined,
+        indicator: ['dots', 'count', 'none'].includes(node.indicator ?? '') ? node.indicator : undefined,
+        arrows: typeof node.arrows === 'boolean' ? node.arrows : undefined,
+      };
+    }
     if (node.look?.fill) nodes[id].look = node.look = { ...node.look, fill: hex(node.look.fill) };
     if (node.kind === 'box') {
       const children = (Array.isArray(node.children) ? node.children : []).filter(keep);

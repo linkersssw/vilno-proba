@@ -55,6 +55,22 @@ for (const [k, s] of Object.entries(samples)) {
 }
 const fb = samples.empty!.make();
 {
+  const card = samples.card!.make();
+  const photo = Object.values(card.nodes).find(node => node.kind === 'image')!;
+  const { id, src, alt, focus } = photo;
+  const extra = { src: 'photo-test', alt: 'Друге', focus: [20, 70] as [number, number] };
+  const slider = ops.setPhotos(card, id, [{ src, alt, focus }, extra]);
+  const saved = ops.repair(JSON.parse(JSON.stringify(slider)), fb).nodes[id];
+  ok(!photo.slides && saved?.kind === 'image' && saved.slides?.[0]?.focus[0] === 20, 'фото зберігаються окремо');
+  const moved = ops.setPhotos(slider, id, [extra, { src, alt, focus }]);
+  const first = moved.nodes[id];
+  ok(first?.kind === 'image' && first.alt === extra.alt && first.slides?.[0]?.src === src, 'порядок фото');
+  const single = ops.setPhotos(moved, id, [extra]).nodes[id];
+  ok(single?.kind === 'image' && !single.slides && single.src === extra.src && single.look === photo.look, 'назад до одного фото');
+  const broken = ops.repair(ops.patch(slider, id, { slides: [null, {}, extra], seconds: -1 }), fb).nodes[id];
+  ok(broken?.kind === 'image' && broken.slides?.length === 1 && !broken.seconds, 'зіпсовані фото й час');
+}
+{
   const base = ops.build('Порядок', fb.theme, [box({ layout: 'grid', cols: [1, 1] }, image(), image())]);
   const parent = (base.nodes[ROOT] as BoxNode).children[0]!;
   const reversed = ops.setLook(base, parent, 'phone', { reverse: true });
