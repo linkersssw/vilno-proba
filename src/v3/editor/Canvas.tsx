@@ -1,0 +1,120 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { pageCss } from '../core/css';
+import { image, ROOT, type ImageNode } from '../core/model';
+import baseCss from '../core/page.css?inline';
+import { PageView, type EditParts } from '../core/View';
+import { addPhoto, photoUrl, usePhotos } from './assets';
+import { Bar } from './Bar';
+import canvasCss from './canvas.css?inline';
+import { PhotoInput } from './controls';
+import { placeAt, startDrag } from './drag';
+import { fontCss } from './fonts';
+import { Icon } from './Icon';
+import { Overlay } from './Overlay';
+import { EditLabel, EditText } from './RichText';
+import { add, get, note, onKey, patch, pickAt, pickDeeper, select, set, useEditor } from './store';
+
+/** Порожнє фото саме пропонує себе заповнити. Повз кнопку його, як і все інше, просто вибирають. */
+const NoImage = ({ node }: { node: ImageNode }) => <label className="pick-photo"><Icon name="image" size={24} /><span>Вибрати фото</span><PhotoInput onPick={src => patch(node.id, { src, focus: [50, 50] })} /></label>;
+const edit: EditParts = { Text: EditText, Label: EditLabel, NoImage };
+const BLANK = '<!DOCTYPE html><html lang="uk"><head><meta charset="utf-8"></head><body></body></html>';
+/** Вужче комп’ютерну сторінку не показуємо, а зменшуємо цілою: інакше вона вдавала б планшет. */
+const DESKTOP = 1200;
+
+/** Жива сторінка в рамці. Усе редакторське малює Overlay поверх, тому сама сторінка така, як у відвідувача. */
+export function Canvas() {
+  const { page, device, sample, reveal } = useEditor();
+  usePhotos();
+  const [doc, setDoc] = useState<Document | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState({ width: 1000, height: 700 });
+
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(([entry]) => setRoom({ width: Math.max(280, entry!.contentRect.width), height: Math.max(120, entry!.contentRect.height) }));
+    watch.observe(stage.current!);
+    return () => watch.disconnect();
+  }, []);
+  const width = device === 'phone' ? Math.min(390, room.width) : Math.max(room.width, DESKTOP);
+  const scale = Math.min(1, room.width / width);
+  const height = device === 'phone' ? Math.min(844, room.height) : room.height / scale;
+
+  useEffect(() => {
+    if (!doc) return;
+    const drop = async (event: DragEvent) => {
+      event.preventDefault();
+      const file = [...event.dataTransfer?.files ?? []].find(item => item.type.startsWith('image/'));
+      if (!file) return;
+      const place = placeAt(get().page, doc, event.clientX, event.clientY, { tree: image(), section: false }) ?? { parent: ROOT, index: 0 };
+      try { add(image(await addPhoto(file)), place); } catch { note('Не вдалося прочитати це фото. Спробуйте інше.'); }
+    };
+    const over = (event: DragEvent) => event.preventDefault();
+    doc.addEventListener('keydown', onKey);
+    doc.addEventListener('drop', drop);
+    doc.addEventListener('dragover', over);
+    return () => { doc.removeEventListener('keydown', onKey); doc.removeEventListener('drop', drop); doc.removeEventListener('dragover', over); };
+  }, [doc]);
+
+  useEffect(() => { doc?.defaultView?.scrollTo({ top: 0, behavior: 'instant' }); }, [doc, sample]);
+
+  // Додали, пересунули або вибрали в панелі — показуємо це цілим, а не самим краєчком.
+  useEffect(() => {
+    const view = doc?.defaultView;
+    const rect = reveal && doc?.getElementById(reveal.id)?.getBoundingClientRect();
+    if (!view || !rect) return;
+    // Угорі має вміститися ярличок, унизу — кнопка «Додати секцію».
+    const [above, below] = [40, 72];
+    const tall = rect.height > view.innerHeight - above - below;
+    const by = tall ? rect.top : rect.top < above ? rect.top - above : Math.max(0, rect.bottom + below - view.innerHeight);
+    if (Math.abs(by) > 1) view.scrollBy({ top: by });
+  }, [doc, reveal]);
+
+  const css = useMemo(() => pageCss(page), [page]);
+
+  const idAt = (target: EventTarget) => (target as Element).closest?.<HTMLElement>('[data-id]')?.dataset.id ?? null;
+  function click(event: MouseEvent) {
+    if ((event.target as Element).closest('a')) event.preventDefault();
+    select(pickAt(idAt(event.target)));
+  }
+  function deeper(event: MouseEvent) {
+    const id = idAt(event.target);
+    if (id && get().page.nodes[id]?.kind === 'box') pickDeeper(id);
+  }
+  /** Клацнули не в текст. Браузер поставив би курсор у найближчий, і Delete стирав би літери, а не вибране. */
+  function leaveText(event: MouseEvent) {
+    if ((event.target as Element).closest('[contenteditable]')) return;
+    event.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur();
+    doc!.defaultView!.focus();
+    (doc!.activeElement as HTMLElement | null)?.blur();
+    doc!.getSelection()?.removeAllRanges();
+  }
+  function press(event: PointerEvent) {
+    const id = pickAt(idAt(event.target));
+    const node = id ? get().page.nodes[id] : undefined;
+    if (!node || event.pointerType !== 'mouse' || (event.target as Element).closest('[contenteditable]')) return;
+    // Тло групи тягнеться, лише коли групу вже вибрано: інакше секції їздили б від випадкового руху.
+    if (node.kind === 'box' && get().selected !== id) return;
+    startDrag(event.nativeEvent, { move: node.id });
+  }
+
+  return (
+    <main className="work">
+      <Bar />
+      <div className="stage" ref={stage} onClick={event => { if (event.target === event.currentTarget) select(null); }}>
+        <div className="page-frame" data-device={device} style={{ width: width * scale, height: height * scale }}>
+          <iframe title="Ваша сторінка" srcDoc={BLANK} style={{ width, height, scale: String(scale) }} onLoad={event => setDoc(event.currentTarget.contentDocument)} />
+          {doc && createPortal(<><style>{fontCss + baseCss + canvasCss}</style><style>{css}</style></>, doc.head)}
+          {doc && createPortal(
+            <>
+              <div onClick={click} onDoubleClick={deeper} onMouseDown={leaveText} onPointerDown={press} onPointerLeave={() => get().hover && set({ hover: null })}
+                onPointerOver={event => { const id = pickAt(idAt(event.target)); if (id !== get().hover) set({ hover: id }); }}>
+                <PageView page={page} photo={photoUrl} edit={edit} />
+              </div>
+              <Overlay doc={doc} scale={scale} />
+            </>, doc.body)}
+        </div>
+      </div>
+    </main>
+  );
+}

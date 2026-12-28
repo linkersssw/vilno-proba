@@ -1,0 +1,34 @@
+/* Спільне для всіх сторінок. Кольори, шрифти й кути приходять із теми, розкладка — з css.ts. */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body, h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+.site { min-height: 100vh; background: var(--bg); color: var(--fg); font-family: var(--body); }
+.box { position: relative; min-width: 0; }
+.box[data-tone], .box[data-fill], .box[data-photo] { background-color: var(--bg); color: var(--fg); }
+.box > .back { position: absolute; z-index: 0; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Фото під текстом завжди притлумлене кольором тла, інакше напис загубиться на світлих місцях. */
+.box > .shade { position: absolute; z-index: 0; inset: 0; background: var(--bg); opacity: .72; }
+.box > :not(.back, .shade) { position: relative; z-index: 1; }
+
+.text { min-width: 0; overflow-wrap: anywhere; font-weight: 400; }
+.text .line { display: block; min-height: 1lh; white-space: pre-wrap; }
+.text[data-role=title], .text[data-role=heading], .text[data-role=subheading] { font-family: var(--heading); font-weight: var(--weight); letter-spacing: -.015em; text-wrap: balance; }
+.text[data-role=body] p + p { margin-top: .5em; }
+.text b { font-weight: 700; }
+.text a { color: var(--link); text-underline-offset: .18em; }
+ul.text, ol.text { list-style-position: inside; }
+ul.text .line, ol.text .line { display: list-item; margin-top: .3em; }
+
+.image { display: block; min-width: 0; height: auto; object-fit: cover; }
+a.image { overflow: hidden; }
+a.image img { display: block; width: 100%; height: 100%; object-fit: inherit; }
+
+.button { display: inline-block; max-width: 100%; min-height: 46px; padding: 11px 24px; border: 1px solid var(--hot); border-radius: var(--pill); background: var(--hot); color: var(--on-hot); font: 600 calc(17px * var(--size))/1.35 var(--body); text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.button[data-button=outline] { background: none; color: var(--link); border-color: currentColor; }
+.button[data-button=link] { padding-inline: 0; border-color: transparent; background: none; color: var(--link); text-decoration: underline; text-underline-offset: .22em; }
+a.button:hover { filter: brightness(1.08); }
+:focus-visible { outline: 3px solid var(--hot); outline-offset: 3px; }
+
+.rule { height: 1px; border: 0; margin: 0; background: var(--line); }

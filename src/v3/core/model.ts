@@ -1,0 +1,163 @@
+/**
+ * Сторінка — це дерево з п’яти простих елементів. Усе складніше (картка, прайс, відгук, меню)
+ * збирають із них групами, тому нового виду елемента для цього не треба.
+ */
+export type Layout = 'column' | 'row' | 'grid';
+export type Align = 'start' | 'center' | 'end' | 'between';
+export type VAlign = 'start' | 'center' | 'end' | 'stretch';
+export type Tone = 'page' | 'tint' | 'accent' | 'dark';
+/** Кроки шкали, а не пікселі: скільки це насправді, вирішує тема й ширина екрана. */
+export type Step = 0 | 1 | 2 | 3 | 4;
+
+/** Вигляд. Усе необов’язкове: чого немає, те вирішує система. */
+export interface Look {
+  layout?: Layout;
+  /** Частки стовпчиків: [1, 2] — другий удвічі ширший. */
+  cols?: number[];
+  gap?: Step;
+  pad?: Step;
+  align?: Align;
+  valign?: VAlign;
+  reverse?: boolean;
+  tone?: Tone;
+  /** Власний колір тла, #rrggbb. Якщо він є, tone не діє. */
+  fill?: string;
+  border?: boolean;
+  round?: 'none' | 'full';
+  /** Ширина вмісту секції. */
+  width?: 'narrow' | 'normal' | 'wide' | 'full';
+  height?: 'half' | 'screen';
+  /** Скільки місця займає елемент: чверть, половина, три чверті. */
+  size?: 25 | 50 | 75;
+  textSize?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  color?: 'muted' | 'accent';
+  ratio?: 'square' | 'wide' | 'landscape' | 'portrait';
+  button?: 'outline' | 'link';
+  hidden?: boolean;
+}
+
+export interface Run { text: string; bold?: true; italic?: true; link?: string }
+export type Role = 'title' | 'heading' | 'subheading' | 'body' | 'small';
+
+interface Base {
+  id: string;
+  /** Назва для власника. Відвідувач її не бачить. */
+  name?: string;
+  look: Look;
+  /** Лише те, що на телефоні інакше. */
+  phone?: Look;
+}
+export interface BoxNode extends Base { kind: 'box'; children: string[]; photo?: string }
+export interface TextNode extends Base { kind: 'text'; role: Role; list?: 'bullet' | 'number'; runs: Run[] }
+export interface ImageNode extends Base { kind: 'image'; src: string; alt: string; focus: [number, number]; link: string }
+export interface ButtonNode extends Base { kind: 'button'; label: string; link: string }
+export interface LineNode extends Base { kind: 'line' }
+export type Node = BoxNode | TextNode | ImageNode | ButtonNode | LineNode;
+export type Kind = Node['kind'];
+
+export type FontKey = 'fixel' | 'georgia' | 'palatino' | 'system' | 'mono';
+export interface Theme {
+  bg: string; tint: string; ink: string; accent: string;
+  heading: FontKey; body: FontKey; bold: boolean;
+  round: 0 | 1 | 2 | 3;
+  space: 0 | 1 | 2;
+  size: 0 | 1 | 2;
+}
+
+/** Вузли лежать пласким переліком, а не один в одному: знайти чи перенести будь-який — одна дія. */
+export interface Page { version: 1; title: string; theme: Theme; nodes: Record<string, Node> }
+
+export const ROOT = 'root';
+export const newId = () => 'n' + crypto.randomUUID().replaceAll('-', '').slice(0, 9);
+
+/** Дерево без номерів. Таким воно буває в готових наборах, прикладах і буфері обміну. */
+type Bare<T> = T extends Node ? Omit<T, 'id' | 'children'> : never;
+export interface Tree { node: Bare<Node>; children: Tree[]; /** Ім’я, на яке посилаються «#ім’я» всередині цього ж дерева. */ key?: string }
+
+export const box = (look: Look = {}, ...children: Tree[]): Tree => ({ node: { kind: 'box', look }, children });
+export const text = (role: Role, value = '', look: Look = {}): Tree => ({ node: { kind: 'text', role, look, runs: value ? [{ text: value }] : [] }, children: [] });
+export const image = (src = '', look: Look = {}): Tree => ({ node: { kind: 'image', src, alt: '', focus: [50, 50], link: '', look }, children: [] });
+export const button = (label = '', link = '', look: Look = {}): Tree => ({ node: { kind: 'button', label, link, look }, children: [] });
+export const line = (): Tree => ({ node: { kind: 'line', look: {} }, children: [] });
+
+export const elements: Record<Kind, { name: string; hint: string; make: () => Tree }> = {
+  text: { name: 'Текст', hint: 'Заголовок, абзац, перелік', make: () => text('body') },
+  image: { name: 'Фото', hint: 'Будь-яка картинка', make: () => image() },
+  button: { name: 'Кнопка', hint: 'Веде куди скажете', make: () => button('Кнопка') },
+  line: { name: 'Лінія', hint: 'Відділити одне від одного', make: line },
+  box: { name: 'Група', hint: 'Тримає кілька елементів разом', make: () => box({ layout: 'column' }) },
+};
+
+export const roles: Record<Role, string> = { title: 'Головний заголовок', heading: 'Заголовок', subheading: 'Підзаголовок', body: 'Звичайний текст', small: 'Дрібний текст' };
+
+/** Код кольору пишуть по-різному: з «#» і без, коротко й повністю. Зберігаємо завжди однаково. */
+export function hex(raw: unknown): string | undefined {
+  const code = typeof raw === 'string' ? raw.trim().replace(/^#/, '').toLowerCase() : '';
+  if (/^[0-9a-f]{6}$/.test(code)) return `#${code}`;
+  return /^[0-9a-f]{3}$/.test(code) ? `#${[...code].map(part => part + part).join('')}` : undefined;
+}
+
+export const plain = (runs: Run[]) => runs.map(run => run.text).join('');
+
+const groupNames: Record<Layout, string> = { column: 'Група', row: 'Рядок', grid: 'Сітка' };
+
+/** Як назвати елемент у переліку: своя назва, інакше перші слова. Групи всередині секції — за розкладкою: слова в них ті самі. */
+export function titleOf(page: Page, id: string): string {
+  const node = page.nodes[id];
+  if (!node) return '';
+  if (node.name) return node.name;
+  const root = page.nodes[ROOT];
+  const top = root?.kind === 'box' && root.children.includes(id);
+  if (node.kind === 'box' && !top) return groupNames[node.look.layout ?? 'column'];
+  const words = wordsOf(page, node);
+  if (words) return words.length > 40 ? words.slice(0, 40).trimEnd() + '…' : words;
+  return node.kind === 'box' ? 'Секція' : elements[node.kind].name;
+}
+/** Що це таке, одним словом: «Секція», «Сітка», «Текст». Власна назва групи важливіша. */
+export function kindName(page: Page, id: string): string {
+  const node = page.nodes[id];
+  if (!node) return '';
+  if (node.kind !== 'box') return elements[node.kind].name;
+  const root = page.nodes[ROOT];
+  return node.name || (root?.kind === 'box' && root.children.includes(id) ? 'Секція' : groupNames[node.look.layout ?? 'column']);
+}
+function wordsOf(page: Page, node: Node): string {
+  if (node.kind === 'text') return plain(node.runs).replace(/\s+/g, ' ').trim();
+  if (node.kind === 'button') return node.label.trim();
+  if (node.kind === 'image') return node.alt.trim();
+  if (node.kind !== 'box') return '';
+  for (const id of node.children) {
+    const child = page.nodes[id];
+    const words = child && wordsOf(page, child);
+    if (words) return words;
+  }
+  return '';
+}
+
+/** Телефон — це комп’ютер плюс розумні зміни плюс те, що людина змінила сама. */
+export function lookOn(node: Node, device: 'desktop' | 'phone'): Look {
+  if (device === 'desktop') return node.look;
+  return { ...node.look, ...(node.look.layout === 'grid' ? { cols: [1] } : {}), ...node.phone };
+}
+
+/** Як група лежить на цьому екрані. Сітка з одного стовпчика — це вже просто стовпчик. */
+export function flowOf(box: BoxNode, device: 'desktop' | 'phone'): Layout {
+  const look = lookOn(box, device);
+  if (look.layout === 'grid') return (look.cols?.length ?? 1) > 1 ? 'grid' : 'column';
+  return look.layout ?? 'column';
+}
+
+/**
+ * Посилання пишуть як зручно: телефон, пошта, сайт або «#секція».
+ * Інших схем, як-от javascript:, не пропускаємо.
+ */
+export function href(page: Page, raw: string): string | undefined {
+  const value = raw.trim();
+  if (!value) return undefined;
+  if (value.startsWith('#')) return page.nodes[value.slice(1)] ? value : undefined;
+  if (/^(https?:\/\/|mailto:|tel:)/i.test(value)) return value;
+  if (/^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$/.test(value)) return `mailto:${value}`;
+  if (/^\+?[\d\s()-]{5,}$/.test(value)) return `tel:${value.replace(/[^\d+]/g, '')}`;
+  if (/^[^\s/:?#]+\.[^\s/:?#.]{2,}(:\d+)?([/?#]\S*)?$/.test(value)) return `https://${value}`;
+  return undefined;
+}

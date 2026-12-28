@@ -1,0 +1,8 @@
+/** Малюнки для прикладів, доки немає справжніх фото. */
+const svg = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice">${body}</svg>`)}`;
+
+export const art: Record<string, string> = {
+  hills: svg('<path fill="#dfe6d3" d="M0 0h800v800H0z"/><circle cx="560" cy="250" r="86" fill="#f3c969"/><path fill="#a9bd9a" d="M0 470q200-170 420-40t380-60v430H0z"/><path fill="#6f8c69" d="M0 590q260-150 470-20t330-50v280H0z"/><path fill="#35523c" d="M0 710q220-90 440-10t360-40v140H0z"/><path fill="#35523c" d="m150 640 40-150 40 150zM240 660l30-110 30 110zM600 650l36-140 36 140z"/>'),
+  basket: svg('<path fill="#d9e6dc" d="M0 0h800v800H0z"/><path fill="none" stroke="#8a5a2f" stroke-width="22" d="M220 450C220 190 580 190 580 450"/><circle cx="300" cy="420" r="72" fill="#d4482f"/><circle cx="430" cy="395" r="84" fill="#7ea04d"/><circle cx="540" cy="430" r="62" fill="#e9a13b"/><path fill="#4f7a3a" d="m425 320 14-60 40-16-26 72z"/><path fill="#b57b45" d="M170 450h460l-50 210q-6 24-30 24H250q-24 0-30-24z"/><path stroke="#8a5a2f" stroke-width="12" d="M185 510h430M200 570h400M214 630h372"/>'),
+  face: svg('<path fill="#c9d2fa" d="M0 0h800v800H0z"/><path fill="#3f4fc4" d="M130 800q20-250 270-250t270 250z"/><path fill="#e9b796" d="M340 470h120v130q-60 50-120 0z"/><circle cx="400" cy="370" r="150" fill="#f3c9ab"/><path fill="#2c2440" d="M240 380q-20-200 160-200t160 200q-40-90-130-100-120 0-190 100z"/><circle cx="350" cy="385" r="11" fill="#2c2440"/><circle cx="450" cy="385" r="11" fill="#2c2440"/><path fill="none" stroke="#2c2440" stroke-width="8" stroke-linecap="round" d="M360 445q40 32 80 0"/>'),
+};

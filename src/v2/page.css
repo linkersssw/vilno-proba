@@ -1,0 +1,89 @@
+/* Сама сторінка. Кольори й шрифти бере лише з теми. */
+:root { font: 17px/1.6 "Segoe UI", Arial, sans-serif; scrollbar-width: thin; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--page-bg); }
+.page { min-height: 100vh; }
+
+section {
+  --bg: var(--page-bg);
+  --fg: var(--page-ink);
+  --hot: var(--page-accent);
+  --muted: color-mix(in srgb, var(--fg) 78%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 20%, var(--bg));
+  position: relative;
+  padding: clamp(44px, 7vw, 84px) clamp(20px, 6vw, 72px);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+section[data-tone=tint] { --bg: var(--page-tint); }
+section[data-tone=accent] { --bg: var(--page-accent); --fg: var(--page-bg); --hot: var(--page-bg); }
+
+.columns { display: grid; gap: 40px clamp(28px, 5vw, 64px); max-width: 1000px; margin-inline: auto; }
+.columns[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+.columns[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.columns[data-count="2"]:has(.el-list, .el-quote) { align-items: start; }
+.column { position: relative; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+
+.el { position: relative; }
+h1, h2 { font-family: var(--page-heading); font-weight: var(--page-weight, 400); line-height: 1.12; letter-spacing: -.02em; overflow-wrap: anywhere; }
+h1 { font-size: clamp(2.3rem, 5.4vw, 3.9rem); text-wrap: balance; }
+h2 { font-size: clamp(1.45rem, 2.8vw, 2.1rem); }
+.el-text p { max-width: 62ch; color: var(--muted); white-space: pre-wrap; }
+.btn { display: inline-block; min-width: 60px; padding: 12px 26px; border: 1px solid var(--hot); border-radius: var(--page-round); background: var(--hot); color: var(--bg); font-weight: 600; }
+.btn.is-quiet { background: none; color: var(--hot); }
+.photo { display: block; width: 100%; overflow: hidden; object-fit: cover; filter: var(--page-filter, none); }
+.photo svg { display: block; width: 100%; height: 100%; }
+.photo[data-shape=wide] { aspect-ratio: 16 / 9; border-radius: min(var(--page-round), 14px); }
+.photo[data-shape=square] { aspect-ratio: 1; border-radius: min(var(--page-round), 14px); }
+.photo[data-shape=arch] { aspect-ratio: .9; border-radius: 50% 50% 8px 8px / 45% 45% 8px 8px; }
+.photo.is-empty { display: grid; place-content: center; justify-items: center; gap: 6px; background: color-mix(in srgb, var(--fg) 8%, var(--bg)); color: var(--muted); font-size: .85rem; }
+.photo.is-empty svg { width: 32px; height: 32px; }
+blockquote p { font: var(--page-weight, 400) 1.3rem/1.4 var(--page-heading); white-space: pre-wrap; }
+cite { display: block; margin-top: 10px; color: var(--muted); font-style: normal; }
+ul { list-style: none; }
+li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+li:last-child { border-bottom: 1px solid var(--line); }
+li b { font-weight: 600; text-align: right; }
+li small { grid-column: 1 / -1; color: var(--muted); font-size: .88rem; }
+
+@media (max-width: 640px) {
+  .columns[data-count] { grid-template-columns: minmax(0, 1fr); row-gap: 56px; }
+}
+
+/* Далі — лише для редактора. */
+section, .tools, .add-el, .add-section, .add-first { --mark: #1e7a4d; }
+section::after { content: ""; position: absolute; inset: 0; border: 2px solid transparent; pointer-events: none; }
+section:hover::after { border-color: #1e7a4d55; }
+section[data-active]::after { border-color: #1e7a4d; border-style: dashed; }
+section[data-chosen]::after { border-style: solid; }
+.tag { position: absolute; z-index: 2; top: 0; left: 0; padding: 3px 10px 4px; border-radius: 0 0 8px 0; background: #1e7a4d; color: #fff; font: 600 13px/1.4 "Segoe UI", sans-serif; opacity: 0; pointer-events: none; }
+section:hover .tag, section[data-active] .tag { opacity: 1; }
+
+.el { outline: 2px solid transparent; outline-offset: 8px; border-radius: 1px; }
+.el:hover { outline: 1px dashed #1e7a4d; }
+.el[data-chosen] { outline: 2px solid #1e7a4d; box-shadow: 0 0 0 10px #ffffff40; }
+.edit { outline: none; cursor: text; }
+.edit:empty::before { content: attr(data-hint); opacity: .45; }
+small[data-empty] { display: none; }
+.el[data-chosen] small[data-empty] { display: block; }
+
+.tools { position: absolute; z-index: 5; right: -10px; bottom: calc(100% + 10px); display: flex; padding: 3px; border-radius: 8px; background: #13291f; box-shadow: 0 2px 10px #0004; }
+section > .tools { top: 8px; right: 8px; bottom: auto; }
+.tools button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 6px; background: none; color: #fff; cursor: pointer; }
+.tools button:hover:enabled { background: #1e7a4d; }
+.tools button:last-child:hover { background: #b5341e; }
+.tools button:disabled { opacity: .35; cursor: default; }
+
+.add-el, .add-section, .add-first { display: flex; align-items: center; justify-content: center; gap: 6px; font: 600 14px/1.2 "Segoe UI", sans-serif; cursor: pointer; }
+/* Кнопка стоїть у вільному місці під стовпчиком: від вибору сторінка не має підскакувати. */
+.add-el { position: absolute; z-index: 3; top: calc(100% + 8px); left: 0; min-height: 32px; padding: 0 12px 0 8px; border: 1px dashed color-mix(in srgb, var(--fg) 55%, var(--bg)); border-radius: 8px; background: var(--bg); color: var(--fg); }
+.add-el:first-child { position: static; min-height: 120px; }
+.add-el:hover, .add-el[data-on] { border: 1px solid #1e7a4d; background: #1e7a4d; color: #fff; }
+.add-section { position: absolute; z-index: 4; left: 50%; bottom: 0; translate: -50% 50%; min-height: 36px; padding: 0 14px 0 10px; border: 0; border-radius: 99px; background: #1e7a4d; color: #fff; }
+.add-section:hover { background: #155b39; }
+@media (max-width: 640px) { .add-section { left: auto; right: 16px; translate: 0 50%; } }
+section:last-of-type .add-section { translate: 0 0; left: auto; right: 16px; bottom: 6px; }
+.add-first { width: calc(100% - 40px); margin: 20px; min-height: 160px; border: 1px dashed currentColor; border-radius: 12px; background: none; color: var(--page-ink); }
+:focus-visible { outline: 2px solid #1e7a4d; outline-offset: 2px; }
+.edit:focus-visible { outline: none; }
