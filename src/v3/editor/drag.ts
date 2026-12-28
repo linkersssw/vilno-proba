@@ -1,6 +1,6 @@
 import { elements, flowOf as flowOn, kindName, ROOT, type BoxNode, type Page, type Tree } from '../core/model';
 import { isInside, isTop, type Place, type Side } from '../core/ops';
-import { add, get, moveTo, set } from './store';
+import { add, currentLook, get, moveTo, set } from './store';
 
 /* Перетягування: з панелі, зі сторінки й ручкою. Місце шукаємо за справжніми розмірами елементів на сторінці. */
 
@@ -56,9 +56,10 @@ export function placeAt(page: Page, doc: Document, x: number, y: number, load: L
     // Біля бічного краю — «стати поруч», і тоді з’являються стовпчики.
     const sideways = inside && Math.min(x - rect.left, rect.right - x) < Math.min(90, rect.width * .2);
     const upright = inside && Math.min(y - rect.top, rect.bottom - y) < rect.height * .25;
-    if (flow === 'column') return { beside: near.id, side: half(rect, sideways && get().device === 'desktop') };
-    if (flow === 'grid' && !atRim && (upright || (x >= rect.left && x <= rect.right && !inside))) return { beside: near.id, side: half(rect, false) };
-    return { beside: near.id, side: half(rect, true) };
+    const device = get().device;
+    const aboveOrBelow = flow === 'grid' && !atRim && (upright || (x >= rect.left && x <= rect.right && !inside));
+    const across = flow === 'column' ? sideways && device === 'desktop' : !aboveOrBelow;
+    return { beside: near.id, side: half(rect, across), device };
   }
 }
 
@@ -81,9 +82,10 @@ export function markFor(page: Page, doc: Document, place: Place): Rect | null {
   const box = page.nodes[place.parent];
   if (box?.kind !== 'box') return null;
   const across = box.id !== ROOT && flowOf(box) !== 'column';
-  const next = rectOf(box.children[place.index] ?? '');
+  const reverse = currentLook(box).reverse;
+  const next = rectOf(box.children[place.index - (reverse ? 1 : 0)] ?? '');
   if (next) return bar(next, across ? 'left' : 'top');
-  const before = rectOf(box.children[place.index - 1] ?? '');
+  const before = rectOf(box.children[place.index - (reverse ? 0 : 1)] ?? '');
   if (before) return bar(before, across ? 'right' : 'bottom');
   return rectOf(box.id) ?? null;
 }

@@ -3,7 +3,7 @@
  * не мінялася, збережене читалося, а текст на будь-якому тлі лишався видним. Запуск: npm test.
  */
 import * as ops from '../src/v3/core/ops';
-import { ROOT, hex, href, elements, type Page, type BoxNode, type Run } from '../src/v3/core/model';
+import { ROOT, hex, href, elements, box, image, lookOn, type Page, type BoxNode, type Run } from '../src/v3/core/model';
 import { samples } from '../src/v3/core/samples';
 import { sections } from '../src/v3/core/presets';
 import { pageCss } from '../src/v3/core/css';
@@ -54,6 +54,43 @@ for (const [k, s] of Object.entries(samples)) {
   }
 }
 const fb = samples.empty!.make();
+{
+  const base = ops.build('Порядок', fb.theme, [box({ layout: 'grid', cols: [1, 1] }, image(), image())]);
+  const parent = (base.nodes[ROOT] as BoxNode).children[0]!;
+  const reversed = ops.setLook(base, parent, 'phone', { reverse: true });
+  const [a, b] = (reversed.nodes[parent] as BoxNode).children;
+  const place = { beside: b!, side: 'bottom', device: 'phone' } as const;
+  const added = ops.insert(reversed, place, image())!;
+  const order = (page: Page) => (page.nodes[parent] as BoxNode).children.join();
+  ok(order(added.page) === [a, added.id, b].join(), 'на телефоні вставляємо після видимого сусіда без нової групи');
+  const copy = ops.duplicate(reversed, b!, 'phone')!;
+  ok(order(copy.page) === [a, copy.id, b].join(), 'копія йде після вибраного у зворотному порядку');
+  ok(order(reversed) === [a, b].join(), 'попередня сторінка зберігає порядок');
+}
+{
+  const card = ops.build('Картка', fb.theme, [box({ height: 'screen' }, image('', { size: 25, ratio: 'square' }))]);
+  const before = JSON.stringify(card);
+  for (const key of ['size', 'height', 'ratio'] as const) {
+    const original = Object.values(card.nodes).find(node => node.look[key] !== undefined)!;
+    const { id } = original;
+    const natural = ops.setLook(card, id, 'phone', { [key]: undefined });
+    const saved = ops.repair(JSON.parse(JSON.stringify(natural)), fb);
+    const node = saved.nodes[id]!;
+    ok(lookOn(node, 'phone')[key] === undefined, 'телефон має природне значення після збереження ' + key);
+    ok(lookOn(node, 'desktop')[key] === original.look[key], 'комп’ютер зберіг значення ' + key);
+    ok(JSON.stringify(card) === before, 'зміна на телефоні не зачіпає попередню сторінку ' + key);
+    const reset = ops.resetPhone(saved, id, [key]).nodes[id]!;
+    ok(!reset.phone && lookOn(reset, 'phone')[key] === original.look[key], '«Як на комп’ютері» повертає успадкування ' + key);
+    ok(lookOn(node, 'phone')[key] === undefined, 'скидання не змінило попередню сторінку ' + key);
+  }
+  const photo = Object.values(card.nodes).find(node => node.kind === 'image')!;
+  const full = ops.setLook(card, photo.id, 'phone', { size: undefined, ratio: undefined });
+  const square = ops.resetPhone(full, photo.id, ['ratio']).nodes[photo.id]!;
+  ok(lookOn(square, 'phone').ratio === 'square' && !lookOn(square, 'phone').size, 'скинули тільки форму фото, ширина залишилася повною');
+  const desktop = ops.setLook(card, photo.id, 'desktop', { size: undefined });
+  const same = ops.setLook(desktop, photo.id, 'phone', { size: undefined });
+  ok(!same.nodes[photo.id]!.phone, 'однакова повна ширина не потребує винятку на телефоні');
+}
 for (const junk of [null, 1, {}, { version: 1 }, { version: 1, nodes: { root: { kind: 'box', children: ['a', 'x', 'root'] }, a: { kind: 'box', children: ['a', 'root', 'b'] }, b: { kind: 'zzz' } } }]) sound(ops.repair(junk, fb), 'repair junk');
 const p = samples.product!.make();
 for (const x of Object.values(p.nodes)) if (x.kind === 'button') ok(href(p, x.link), 'посилання ' + x.label);

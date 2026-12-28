@@ -1,8 +1,10 @@
 import { useId, type ReactNode } from 'react';
 import { addPhoto } from './assets';
+import { Icon } from './Icon';
 import { note } from './store';
 
-interface ChoiceProps<T extends string> { label: string; value: T | undefined; options: Partial<Record<T, ReactNode>>; titles?: Partial<Record<T, string>>; reset?: () => void; onChange: (value: T) => void }
+type Reset = false | (() => void);
+interface ChoiceProps<T extends string> { label: string; value: T | undefined; options: Partial<Record<T, ReactNode>>; titles?: Partial<Record<T, string>>; reset?: Reset; onChange: (value: T) => void }
 
 /** Кілька варіантів поруч. reset з’являється, коли на телефоні інакше, ніж на комп’ютері. */
 export function Choice<T extends string>({ label, value, options, titles, reset, onChange }: ChoiceProps<T>) {
@@ -18,8 +20,10 @@ export function Choice<T extends string>({ label, value, options, titles, reset,
   );
 }
 
-export function Label({ text, reset }: { text: string; reset?: () => void }) {
-  return <h3>{text}{reset && <button type="button" className="link" title="Прибрати зміну для телефона" onClick={reset}>Як на комп’ютері</button>}</h3>;
+export function Label({ text, reset }: { text: string; reset?: Reset }) {
+  return <h3>{text}{reset !== undefined && <span className="scope" title="Лише на телефоні"><Icon name="phone" size={16} /></span>}
+    {reset && <button type="button" className="link reset" title="Як на комп’ютері" aria-label={`${text} як на комп’ютері`} onClick={reset}><Icon name="undo" size={16} />Скинути</button>}
+  </h3>;
 }
 
 export function Check({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {

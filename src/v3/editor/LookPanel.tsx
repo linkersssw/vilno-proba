@@ -18,8 +18,7 @@ export function LookPanel() {
   const same = (other: Theme) => (Object.keys(other) as (keyof Theme)[]).every(key => key === 'space' || key === 'size' || other[key] === theme[key]);
 
   return <>
-    <h2>Вигляд сторінки</h2>
-    <p className="lead">Міняється вся сторінка одразу.{selected && <> Щоб змінити лише вибране: <button type="button" className="link" onClick={() => set({ panel: 'node' })}>налаштувати «{kindName(page, selected)}»</button></>}</p>
+    <p className="lead">Тема для всієї сторінки.{selected && <> <button type="button" className="link" onClick={() => set({ panel: 'node' })}>Змінити лише «{kindName(page, selected)}»</button></>}</p>
     <div className="themes">
       {Object.entries(themes).map(([name, item]) => (
         <button type="button" key={name} aria-pressed={same(item)} onClick={() => give({ ...item, space: theme.space, size: theme.size })}>

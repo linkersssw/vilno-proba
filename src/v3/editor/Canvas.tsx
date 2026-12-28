@@ -8,7 +8,7 @@ import { addPhoto, photoUrl, usePhotos } from './assets';
 import { Bar } from './Bar';
 import canvasCss from './canvas.css?inline';
 import { PhotoInput } from './controls';
-import { placeAt, startDrag } from './drag';
+import { markFor, placeAt, startDrag } from './drag';
 import { fontCss } from './fonts';
 import { Icon } from './Icon';
 import { Overlay } from './Overlay';
@@ -24,14 +24,15 @@ const DESKTOP = 1200;
 
 /** Жива сторінка в рамці. Усе редакторське малює Overlay поверх, тому сама сторінка така, як у відвідувача. */
 export function Canvas() {
-  const { page, device, sample, reveal } = useEditor();
+  const { page, device, sample, reveal, selected, target, menu, panelOpen, panel, note: message } = useEditor();
+  const inspected = panelOpen && panel === 'node' && selected ? page.nodes[selected] : undefined;
   usePhotos();
   const [doc, setDoc] = useState<Document | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ width: 1000, height: 700 });
 
   useLayoutEffect(() => {
-    const watch = new ResizeObserver(([entry]) => setRoom({ width: Math.max(280, entry!.contentRect.width), height: Math.max(120, entry!.contentRect.height) }));
+    const watch = new ResizeObserver(([entry]) => setRoom({ width: Math.max(1, entry!.contentRect.width), height: Math.max(1, entry!.contentRect.height) }));
     watch.observe(stage.current!);
     return () => watch.disconnect();
   }, []);
@@ -57,24 +58,42 @@ export function Canvas() {
 
   useEffect(() => { doc?.defaultView?.scrollTo({ top: 0, behavior: 'instant' }); }, [doc, sample]);
 
+  // Після дублювання або вибору групи старий текст більше не має приймати введення.
+  useLayoutEffect(() => {
+    const active = doc?.activeElement as HTMLElement | null;
+    if (active?.isContentEditable && active.closest('[data-id]')?.id !== selected) active.blur();
+  }, [doc, selected]);
+
   // Додали, пересунули або вибрали в панелі — показуємо це цілим, а не самим краєчком.
   useEffect(() => {
     const view = doc?.defaultView;
-    const rect = reveal && doc?.getElementById(reveal.id)?.getBoundingClientRect();
-    if (!view || !rect) return;
-    // Угорі має вміститися ярличок, унизу — кнопка «Додати секцію».
-    const [above, below] = [40, 72];
-    const tall = rect.height > view.innerHeight - above - below;
+    if (!view || !doc || menu) return;
+    if (target) {
+      // Панель зменшує полотно. Місце вставки має лишитися видимим, навіть коли вибрано щось угорі.
+      const line = markFor(get().page, doc, target);
+      if (line) view.scrollBy({ top: line.top - view.innerHeight / 2, behavior: 'instant' });
+      return;
+    }
+    const id = reveal?.id ?? selected;
+    const rect = id && doc.getElementById(id)?.getBoundingClientRect();
+    if (!rect) return;
+    if (!rect.width && !rect.height) return;
+    // Резервуємо місце для ручки й «+», лише якщо весь елемент поміщається.
+    const space = Math.max(0, view.innerHeight - rect.height);
+    const above = Math.min(40, space / 2);
+    const below = Math.min(72, space - above);
+    const tall = rect.height > view.innerHeight;
+    if (!reveal && rect.bottom > 0 && rect.top < view.innerHeight && (tall || rect.bottom <= view.innerHeight)) return;
     const by = tall ? rect.top : rect.top < above ? rect.top - above : Math.max(0, rect.bottom + below - view.innerHeight);
-    if (Math.abs(by) > 1) view.scrollBy({ top: by });
-  }, [doc, reveal]);
+    if (Math.abs(by) > 1) view.scrollBy({ top: by, behavior: 'instant' });
+  }, [doc, reveal, selected, width, height, target, menu, inspected?.phone, inspected?.look]);
 
   const css = useMemo(() => pageCss(page), [page]);
 
   const idAt = (target: EventTarget) => (target as Element).closest?.<HTMLElement>('[data-id]')?.dataset.id ?? null;
   function click(event: MouseEvent) {
     if ((event.target as Element).closest('a')) event.preventDefault();
-    select(pickAt(idAt(event.target)));
+    select(pickAt(idAt(event.target)), 'canvas');
   }
   function deeper(event: MouseEvent) {
     const id = idAt(event.target);
@@ -108,12 +127,14 @@ export function Canvas() {
           {doc && createPortal(
             <>
               <div onClick={click} onDoubleClick={deeper} onMouseDown={leaveText} onPointerDown={press} onPointerLeave={() => get().hover && set({ hover: null })}
-                onPointerOver={event => { const id = pickAt(idAt(event.target)); if (id !== get().hover) set({ hover: id }); }}>
+                onFocus={event => { if ((event.target as HTMLElement).isContentEditable) select(idAt(event.target), 'canvas'); }}
+                onPointerOver={event => { if (event.pointerType === 'touch') return; const id = pickAt(idAt(event.target)); if (id !== get().hover) set({ hover: id }); }}>
                 <PageView page={page} photo={photoUrl} edit={edit} />
               </div>
               <Overlay doc={doc} scale={scale} />
             </>, doc.body)}
         </div>
+        {message && <p className="note" role="status">{message.text}{message.action && <button type="button" onClick={message.action.run}>{message.action.label}</button>}</p>}
       </div>
     </main>
   );

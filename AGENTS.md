@@ -54,8 +54,9 @@
 | Стан редактора, «Скасувати», збереження | `src/v3/editor/store.ts` |
 | Фото в пам’яті браузера | `src/v3/editor/assets.ts` |
 | Рамки, ручка й «+» над сторінкою; перетягування | `src/v3/editor/Overlay.tsx`, `drag.ts` |
-| Смуга дій угорі | `src/v3/editor/Bar.tsx` |
-| Панелі ліворуч | `AddPanel`, `TreePanel`, `NodePanel`, `LookPanel` у `src/v3/editor` |
+| Смуга дій над сторінкою або під нею | `src/v3/editor/Bar.tsx` |
+| Згортання й розташування панелей | `src/v3/editor/App.tsx`, `editor.css` |
+| Вміст панелей | `AddPanel`, `TreePanel`, `NodePanel`, `LookPanel` у `src/v3/editor` |
 | Готова сторінка одним файлом | `src/v3/editor/publish.tsx` |
 | Автоматична перевірка дій | `tests/check.ts` |
 

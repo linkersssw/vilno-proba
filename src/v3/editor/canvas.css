@@ -40,7 +40,9 @@ html { scrollbar-width: thin; overflow-anchor: none; }
 .over .plus { min-width: 26px; height: 26px; border: 1.5px solid #fff; border-radius: 99px; background: #1e7a4d; box-shadow: 0 1px 5px #0004; translate: -50% -50%; }
 .over .plus:hover, .over .plus[aria-expanded=true] { background: #13291f; }
 .over .plus[data-wide] { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 13px 0 7px; white-space: nowrap; }
-@media (pointer: coarse) { .over .plus, .over .plus[data-wide] { min-width: 36px; height: 36px; } .over .tag { height: 32px; padding-right: 12px; } .over .tag[data-side] { height: 44px; padding: 0; } }
+@media (pointer: coarse) {
+  .over .plus, .over .plus[data-wide], .over .menu button, .pick-photo { min-width: 44px; min-height: 44px; }
+}
 .menu { display: grid; width: 210px; padding: 6px; border-radius: 12px; background: #fff; color: #13291f; box-shadow: 0 6px 28px #0005; }
 .over .menu button { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 10px; border-radius: 7px; font-size: 15px; font-weight: 400; text-align: left; }
 .over .menu button:hover, .over .menu button:focus-visible { background: #def1e5; }

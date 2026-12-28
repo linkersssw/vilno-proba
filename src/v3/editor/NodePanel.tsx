@@ -1,6 +1,6 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { alignOf, roleSize } from '../core/css';
-import { elements, href, kindName, roles, ROOT, titleOf, type BoxNode, type ImageNode, type Layout, type Look, type Node, type Role, type Step, type TextNode, type Tone } from '../core/model';
+import { href, kindName, roles, ROOT, titleOf, type BoxNode, type ImageNode, type Layout, type Look, type Node, type Role, type Step, type TextNode, type Tone } from '../core/model';
 import { evenCols, isTop, parentOf } from '../core/ops';
 import { photoUrl } from './assets';
 import { Check, Choice, Field, Label, More, PhotoInput, Pick } from './controls';
@@ -16,19 +16,24 @@ const splits: number[][] = [[1, 2], [2, 1], [1, 3], [3, 1]];
 export function NodePanel() {
   const { page, selected, device } = useEditor();
   const node = selected ? page.nodes[selected] : undefined;
-  if (!node) return <><h2>Налаштувати</h2><p className="lead">Натисніть будь-що на сторінці, і тут з’являться його налаштування.</p></>;
+  if (!node) return <>
+    <p className="lead">Виберіть текст, фото або інший елемент на сторінці, щоб змінити його.</p>
+    <button type="button" className="plain" onClick={() => set({ panel: 'tree' })}><Icon name="tree" />Вибрати з переліку</button>
+  </>;
   const look = currentLook(node);
   const top = isTop(page, node.id);
   const parent = parentOf(page, node.id)!;
   const inRow = !top && currentLook(parent).layout === 'row';
   const give = (value: Look, tag?: string) => setLook(node.id, value, tag);
   /** Чи інакше це на телефоні. Якщо так, поруч із назвою є «Як на комп’ютері». */
-  const back = (...keys: (keyof Look)[]) => (device === 'phone' && keys.some(key => node.phone && key in node.phone) ? () => resetPhone(node.id, keys) : undefined);
+  const back = (...keys: (keyof Look)[]) => {
+    if (device !== 'phone') return undefined;
+    return keys.some(key => node.phone && key in node.phone) ? () => resetPhone(node.id, keys) : false;
+  };
 
   return <>
-    <h2>{node.kind === 'box' ? kindName(page, node.id) : elements[node.kind].name}</h2>
     {look.hidden && <p className="lead is-note"><Icon name="hidden" size={16} /><span>{device === 'phone' ? 'Сховано на телефоні.' : 'Сховано: на сторінці цього не видно.'} <button type="button" className="link" onClick={() => hide(node.id, false)}>Показати</button></span></p>}
-    {device === 'phone' && <p className="lead is-note"><Icon name="phone" size={16} />Розмір, відступи й розкладка міняються лише для телефона.</p>}
+    {device === 'phone' && <p className="lead device-tip"><Icon name="phone" size={16} />Так позначені зміни лише для телефона</p>}
     {settings(node)}
   </>;
 
@@ -49,7 +54,7 @@ export function NodePanel() {
 
   function textSettings(item: TextNode) {
     return <>
-      <Pick label="Що це" value={item.role} options={roles} onChange={role => patch(item.id, { role: role as Role })} />
+      <Pick label="Тип тексту" value={item.role} options={roles} onChange={role => patch(item.id, { role: role as Role })} />
       <Choice label="Розмір" value={String(look.textSize ?? roleSize[item.role])} reset={back('textSize')} options={{ 0: 'XS', 1: 'S', 2: 'M', 3: 'L', 4: 'XL', 5: '2XL', 6: '3XL' }}
         onChange={value => give({ textSize: Number(value) === roleSize[item.role] && device === 'desktop' ? undefined : Number(value) as Look['textSize'] })} />
       <Choice label="Колір" value={look.color ?? 'usual'} options={{ usual: 'Звичайний', muted: 'Тихий', accent: 'Акцент' }} onChange={color => give({ color: color === 'usual' ? undefined : color })} />
@@ -164,11 +169,11 @@ export function NodePanel() {
     const now = look.layout ?? 'column';
     const cols = look.cols ?? [1];
     return <>
-      <Choice label="Як лежить усередині" value={now} reset={back('layout', 'cols')} options={{ column: <><Bars kind="column" />Стовпчиком</>, row: <><Bars kind="row" />У рядок</>, grid: <><Bars kind="grid" />Сіткою</> }}
+      <Choice label="Розташування" value={now} reset={back('layout', 'cols')} options={{ column: <><Bars kind="column" />Стовпчик</>, row: <><Bars kind="row" />Рядок</>, grid: <><Bars kind="grid" />Сітка</> }}
         onChange={(next: Layout) => give({ layout: next, ...(next === 'grid' && !(item.look.cols && item.look.cols.length > 1) ? { cols: evenCols(Math.min(3, Math.max(2, item.children.length))) } : {}) })} />
       {now === 'grid' && <>
         <Choice label="Стовпчиків" value={String(cols.length)} reset={back('cols')} options={{ 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6' }} onChange={count => give({ cols: evenCols(Number(count)) })} />
-        {cols.length === 2 && <Choice label="Ширина стовпчиків" value={cols.join(':')} options={{ '1:1': '1:1', ...Object.fromEntries(splits.map(split => [split.join(':'), split.join(':')])) } as Record<string, string>} onChange={split => give({ cols: split.split(':').map(Number) })} />}
+        {cols.length === 2 && <Choice label="Ширина стовпчиків" value={cols.join(':')} reset={back('cols')} options={{ '1:1': '1:1', ...Object.fromEntries(splits.map(split => [split.join(':'), split.join(':')])) } as Record<string, string>} onChange={split => give({ cols: split.split(':').map(Number) })} />}
       </>}
     </>;
   }

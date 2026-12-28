@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { kindName, type Page, type TextNode } from '../core/model';
 import { parentOf, pathTo } from '../core/ops';
 import { linkAt, setLink } from '../core/richText';
-import { pageFrame } from './drag';
+import { pageFrame, startDrag } from './drag';
 import { Icon, type IconName } from './Icon';
 import { mark, marked, restore, selectionIn, type Range } from './RichText';
-import { duplicate, patch, remove, select, set, step, steps, useEditor } from './store';
+import { currentLook, duplicate, hide, patch, remove, select, set, showPanel, step, steps, useEditor } from './store';
 
 /**
- * Дії з вибраним. Смуга стоїть над сторінкою завжди на тому самому місці: не закриває сусідній текст,
- * і кнопка не тікає з-під курсора, коли елемент поїхав. Тому «вище» можна натиснути кілька разів поспіль.
+ * Стрілки лишаються на місці, тож «вище» можна натиснути кілька разів поспіль.
+ * На телефоні дії під сторінкою, щоб до них можна було дотягтися великим пальцем.
  */
 export function Bar() {
-  const { page, selected } = useEditor();
+  const { page, selected, target, menu } = useEditor();
   return (
-    <div className="bar" role="toolbar" aria-label="Дії з вибраним" onMouseDown={event => { if (!(event.target as Element).closest('input')) event.preventDefault(); }}>
-      {selected && page.nodes[selected] ? <Actions key={selected} page={page} id={selected} /> : <p>Натисніть на сторінці те, що хочете змінити.</p>}
+    <div className="bar" role="toolbar" aria-label="Дії з вибраним" onMouseDown={event => { if (!(event.target as Element).closest('input, .other')) event.preventDefault(); }}>
+      {target && !menu ? <p><Icon name="plus" size={17} />Виберіть секцію для цього місця</p>
+        : selected && page.nodes[selected] ? <Actions key={selected} page={page} id={selected} />
+        : <p><Icon name="cursor" size={17} />Виберіть елемент на сторінці, щоб змінити його</p>}
     </div>
   );
 }
@@ -72,11 +74,16 @@ function Actions({ page, id }: { page: Page; id: string }) {
       <form onSubmit={event => { event.preventDefault(); saveLink(link.value); }} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); backToText(link.range); setLinkField(null); } }}>
         <input autoFocus aria-label="Куди веде посилання" placeholder="Сайт, пошта або телефон" value={link.value} onChange={event => setLinkField({ ...link, value: event.target.value })} />
         {tool('check', 'Готово', () => saveLink(link.value), { word: 'Готово' })}
-        {linkAt(node.kind === 'text' ? node.runs : [], link.range.from, link.range.to) && tool('close', 'Прибрати посилання', () => saveLink(''), { word: 'Прибрати' })}
+        {linkAt(node.kind === 'text' ? node.runs : [], link.range.from, link.range.to) && tool('trash', 'Прибрати посилання', () => saveLink(''), { word: 'Прибрати' })}
+        {tool('close', 'Скасувати зміну посилання', () => { backToText(link.range); setLinkField(null); })}
       </form>
     );
   }
   return <>
+    <button type="button" className="move-handle" title="Потягніть на нове місце або натисніть, щоб налаштувати"
+      aria-label={`Налаштувати або перетягнути — ${kindName(page, id)}`} onPointerDown={event => startDrag(event.nativeEvent, { move: id })} onClick={() => showPanel('node')}>
+      <Icon name="grip" size={22} />{node.kind !== 'text' && <b>{kindName(page, id)}</b>}
+    </button>
     <nav className="path" aria-label="Що вибрано й де воно лежить">
       {path.map(at => (at === id
         ? <b key={at} aria-current="true">{kindName(page, at)}</b>
@@ -87,7 +94,47 @@ function Actions({ page, id }: { page: Page; id: string }) {
     {tool(across ? 'left' : 'up', across ? 'Перенести лівіше, Alt+←' : 'Перенести вище, Alt+↑', () => step('back'), { off: !back })}
     {tool(across ? 'right' : 'down', across ? 'Перенести правіше, Alt+→' : 'Перенести нижче, Alt+↓', () => step('next'), { off: !next })}
     <i />
-    {tool('copy', 'Дублювати, Ctrl+D', duplicate, { word: 'Дублювати' })}
-    {tool('trash', 'Видалити, Delete', remove, { word: 'Видалити' })}
+    {tool('copy', 'Дублювати, Ctrl+D', duplicate, { word: 'Дублювати', className: 'direct' })}
+    {tool('trash', 'Видалити, Delete', remove, { word: 'Видалити', className: 'direct' })}
+    <OtherActions page={page} id={id} />
   </>;
+}
+
+function OtherActions({ page, id }: { page: Page; id: string }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const parent = pathTo(page, id).at(-2);
+  const hidden = !!currentLook(page.nodes[id]!).hidden;
+  useEffect(() => {
+    if (!open) return;
+    const doc = pageDoc();
+    const away = (event: Event) => {
+      if (!(event.target as Element).closest('.other')) setOpen(false);
+    };
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+      anchor.current?.focus();
+    };
+    document.addEventListener('pointerdown', away);
+    doc?.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', cancel, true);
+    doc?.addEventListener('keydown', cancel, true);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      doc?.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', cancel, true);
+      doc?.removeEventListener('keydown', cancel, true);
+    };
+  }, [open]);
+  return <div className="other" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <button type="button" ref={anchor} aria-label="Інші дії" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="more" /></button>
+    {open && <div className="actions-menu" onClick={() => setOpen(false)}>
+      {parent && <button type="button" onClick={() => select(parent)}><Icon name="out" />Вибрати групу</button>}
+      <button type="button" onClick={duplicate}><Icon name="copy" />Дублювати</button>
+      <button type="button" onClick={() => hide(id, !hidden)}><Icon name={hidden ? 'eye' : 'hidden'} />{hidden ? 'Показати' : 'Сховати'}</button>
+      <button type="button" onClick={remove}><Icon name="trash" />Видалити</button>
+    </div>}
+  </div>;
 }
