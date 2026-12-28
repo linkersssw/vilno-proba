@@ -131,13 +131,22 @@ button { touch-action: manipulation; }
 .focus img { display: block; width: 100%; }
 .focus i { position: absolute; width: 22px; height: 22px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px var(--ink); translate: -50% -50%; }
 
-.items { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-bottom: 24px; }
-.items button { display: grid; justify-items: center; align-content: center; gap: 6px; min-width: 0; min-height: 66px; padding: 0; background: var(--canvas); border: 0; border-radius: 8px; font-size: 13px; user-select: none; }
-.items button > svg { color: var(--green); }
-.items.is-wide { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; margin: 10px 0 0; }
-.is-wide button { background: none; font-size: 14px; }
+.items button { display: grid; justify-items: center; align-content: center; gap: 6px; min-width: 0; min-height: 66px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 14px; user-select: none; }
+.is-basic { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 24px; container-type: inline-size; }
+.is-basic button { flex: 1; gap: 4px; min-height: 84px; background: var(--canvas); font-size: 16px; font-weight: 700; }
+.is-basic button > svg { color: var(--green); }
+/* У вузькій панелі три елементи вгорі, а лінія й група ділять другий ряд порівну. */
+@container (max-width: 479px) {
+  .is-basic button { flex-basis: 30%; }
+  .is-basic button:nth-child(n+4) { grid-auto-flow: column; align-items: center; justify-content: center; gap: 8px; min-height: 54px; }
+  @media (max-height: 600px) {
+    .is-basic button { min-height: 70px; }
+    .is-basic button:nth-child(n+4) { min-height: 46px; }
+  }
+}
+.items.is-wide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; margin: 10px 0 0; }
 @media (hover: hover) {
-  .items:not(.is-wide) button:hover { color: var(--green); background: var(--mint); box-shadow: inset 0 0 0 1px var(--green); }
+  .is-basic button:hover { color: var(--green); background: var(--mint); box-shadow: inset 0 0 0 1px var(--green); }
   .items button:hover .mini { border-color: var(--green); box-shadow: 0 0 0 1px var(--green); }
 }
 .mini { display: grid; align-items: center; width: 100%; aspect-ratio: 1.84; padding: 10px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); }
@@ -280,6 +289,7 @@ button { touch-action: manipulation; }
   .panel-top h2 { font-size: 19px; }
   .panel-body { padding: 12px 16px 26px; }
   .panel-body > .lead { margin-bottom: 12px; }
+  .panel-body > .destination { margin-bottom: 8px; }
   .panel-body .device-tip { font-size: 13px; }
   .panel-body .items { margin-bottom: 16px; }
   .panel-body .items.is-wide { grid-template-columns: repeat(auto-fit, minmax(min(132px, 46%), 1fr)); }
@@ -325,8 +335,7 @@ button { touch-action: manipulation; }
   .top { padding-inline: 6px; }
   .top h1 { display: none; }
   .panel-body { padding-inline: 12px; }
-  .items { gap: 3px; }
-  .items button { font-size: 12px; }
+  .is-wide button { font-size: 12px; }
   .tones { gap: 4px; }
 }
 @media (min-width: 362px) and (max-width: 389px) {
