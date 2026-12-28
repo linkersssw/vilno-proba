@@ -1,0 +1,4 @@
+# Однакові кінці рядків у Windows і в хмарі, інакше весь файл виглядає зміненим.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.woff2 binary
