@@ -1,6 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { ROOT } from '../core/model';
-import { isTop } from '../core/ops';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { kindName, ROOT } from '../core/model';
+import { isTop, parentOf } from '../core/ops';
 import { samples } from '../core/samples';
 import { AddPanel } from './AddPanel';
 import { Canvas } from './Canvas';
@@ -9,24 +9,56 @@ import { Flower, Icon, type IconName } from './Icon';
 import { LookPanel } from './LookPanel';
 import { NodePanel } from './NodePanel';
 import { download, preview } from './publish';
-import { get, note, onKey, openSample, redo, set, undo, useEditor, type Panel } from './store';
+import { closePanel, compact, get, note, onKey, openSample, redo, select, set, showPanel, undo, useEditor, type Panel } from './store';
 import { TreePanel } from './TreePanel';
 
 const panels: Record<Panel, { name: string; icon: IconName; show: () => ReactNode }> = {
   add: { name: 'Додати', icon: 'plus', show: () => <AddPanel /> },
   tree: { name: 'Будова', icon: 'tree', show: () => <TreePanel /> },
-  node: { name: 'Налаштувати', icon: 'tune', show: () => <NodePanel /> },
+  node: { name: 'Змінити', icon: 'tune', show: () => <NodePanel /> },
   look: { name: 'Вигляд', icon: 'look', show: () => <LookPanel /> },
 };
 const failed = () => note('Не вдалося зібрати сторінку. Спробуйте ще раз.');
 
 export function App() {
   const state = useEditor();
-  const { page, panel, device, sample, saved, past, future, selected, target } = state;
+  const { page, panel, panelOpen, device, sample, saved, past, future, selected, target } = state;
   const kind = panel === 'node' && selected ? page.nodes[selected]?.kind : undefined;
   /** Натиснули «Додати секцію» на сторінці — одразу показуємо готові секції, а не початок панелі. */
   const wantsSection = panel === 'add' && !!target && ('parent' in target ? target.parent === ROOT : isTop(page, target.beside));
-  const box = useRef<HTMLElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  const [large, setLarge] = useState(false);
+  const start = useRef(0);
+  const parent = selected && kind ? parentOf(page, selected) : null;
+  const title = kind && selected ? kindName(page, selected)
+    : wantsSection ? 'Додати секцію'
+    : panel === 'look' ? 'Вигляд сторінки' : panels[panel].name;
+
+  useEffect(() => {
+    function resize() {
+      const { selected } = get();
+      set({ device: compact.matches ? 'phone' : 'desktop', panelOpen: !compact.matches, target: null, menu: false, reveal: selected ? { id: selected } : null });
+    }
+    compact.addEventListener('change', resize);
+    return () => compact.removeEventListener('change', resize);
+  }, []);
+
+  // Клавіатура телефона може затулити нижню панель, навіть коли висота вікна не змінилася.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const fit = () => {
+      const el = editor.current!;
+      const visible = compact.matches && viewport.scale === 1 && viewport.height < innerHeight - 60;
+      el.style.height = visible ? viewport.height + 'px' : '';
+      el.style.top = visible ? viewport.offsetTop + 'px' : '';
+      if (visible && box.current?.contains(document.activeElement)) document.activeElement?.scrollIntoView({ block: 'nearest' });
+    };
+    viewport.addEventListener('resize', fit);
+    viewport.addEventListener('scroll', fit);
+    return () => { viewport.removeEventListener('resize', fit); viewport.removeEventListener('scroll', fit); };
+  }, []);
 
   useEffect(() => {
     // Файл, який упустили повз сторінку, браузер відкрив би замість редактора.
@@ -37,45 +69,80 @@ export function App() {
     return () => { removeEventListener('keydown', onKey); removeEventListener('dragover', stop); removeEventListener('drop', stop); };
   }, []);
   // Перейшли до такого самого елемента — панель лишається на місці: зручно міняти одне й те саме в кількох.
-  useEffect(() => { box.current?.scrollTo(0, 0); }, [panel, kind]);
+  useEffect(() => {
+    if (panel !== 'tree') box.current?.scrollTo(0, 0);
+    if (!panelOpen) setLarge(false);
+  }, [panel, kind, panelOpen]);
   // Додали секцію — теж: можна одразу взяти наступну.
   useEffect(() => {
     const ready = wantsSection && box.current?.querySelector<HTMLElement>('#ready');
     if (ready) box.current!.scrollTo(0, ready.offsetTop - 14);
-  }, [wantsSection]);
+  }, [wantsSection, target]);
 
   // Інший екран — інша висота всього. Без цього вибране втекло б з очей.
   const show = (next: typeof device) => set({ device: next, reveal: selected ? { id: selected } : null });
-  const tool = (icon: IconName, label: string, run: () => void, extra: { off?: boolean; on?: boolean } = {}) => (
-    <button type="button" aria-label={label} title={label} disabled={extra.off} aria-pressed={extra.on} onClick={run}><Icon name={icon} /></button>
+  const tool = (icon: IconName, label: string, run: () => void, off = false) => (
+    <button type="button" aria-label={label} title={label} disabled={off} onClick={run}><Icon name={icon} /></button>
   );
+  const switchTo = device === 'desktop' ? 'phone' : 'desktop';
+  const deviceLabel = device === 'desktop' ? 'Показати на телефоні' : 'Показати на комп’ютері';
+  const status = saved ? 'Збережено' : 'Зберігаємо…';
+
   return (
-    <div className="editor">
+    <div className="editor" ref={editor} data-closed={!panelOpen || undefined} data-large={panelOpen && large || undefined}>
       <header className="top">
-        <h1><Flower /><span>Vilno</span></h1>
-        <select aria-label="Приклад сторінки" value={sample} onChange={event => openSample(event.target.value)}>
-          {Object.entries(samples).map(([key, item]) => <option key={key} value={key}>{item.name}</option>)}
-        </select>
-        <p className="state" role="status">{saved ? 'Збережено' : 'Зберігаємо…'}</p>
-        <div className="tools">
-          {tool('undo', 'Скасувати, Ctrl+Z', undo, { off: !past.length })}
-          {tool('redo', 'Повторити, Ctrl+Y', redo, { off: !future.length })}
+        <div className="project">
+          <h1><Flower /><span>Vilno</span></h1>
+          <label className="sample">
+            <span title={page.title}>{page.title || samples[sample]!.name}</span><Icon name="open" size={16} />
+            <select aria-label="Приклад сторінки" value={sample} onChange={event => openSample(event.target.value)}>
+              {Object.entries(samples).map(([key, item]) => <option key={key} value={key}>{item.name}</option>)}
+            </select>
+          </label>
+          <p className="state" role="status" aria-label={status} title={status} data-saved={saved}><span>{status}</span></p>
         </div>
         <div className="tools is-switch" role="group" aria-label="Як показати сторінку">
-          {tool('desktop', 'Комп’ютер', () => show('desktop'), { on: device === 'desktop' })}
-          {tool('phone', 'Телефон', () => show('phone'), { on: device === 'phone' })}
+          <button type="button" aria-pressed={device === 'desktop'} onClick={() => show('desktop')}><Icon name="desktop" />Комп’ютер</button>
+          <button type="button" aria-pressed={device === 'phone'} onClick={() => show('phone')}><Icon name="phone" />Телефон</button>
         </div>
-        <div className="tools">
+        <div className="tools end">
+          {tool('undo', 'Скасувати, Ctrl+Z', undo, !past.length)}
+          {tool('redo', 'Повторити, Ctrl+Y', redo, !future.length)}
+          <button className="device" type="button" title={deviceLabel} aria-label={deviceLabel} onClick={() => show(switchTo)}><Icon name={device} /></button>
           {tool('save', 'Завантажити сторінку файлом', () => void download(get().page).catch(failed))}
-          <button type="button" className="main" onClick={() => void preview(get().page).catch(failed)}>Переглянути</button>
+          <button type="button" className="main" aria-label="Переглянути" title="Переглянути" onClick={() => void preview(get().page).catch(failed)}><Icon name="eye" /><span>Переглянути</span></button>
         </div>
       </header>
       <nav className="rail" aria-label="Панелі">
-        {(Object.keys(panels) as Panel[]).map(key => <button type="button" key={key} aria-pressed={key === panel} onClick={() => set({ panel: key })}><Icon name={panels[key].icon} size={22} />{panels[key].name}</button>)}
+        {(Object.keys(panels) as Panel[]).map(key => {
+          const active = panelOpen && key === panel;
+          return <button type="button" key={key} data-panel={key} aria-controls="inspector" aria-expanded={active}
+            onClick={() => active ? closePanel() : showPanel(key)}>
+            <Icon name={panels[key].icon} size={22} />{panels[key].name}
+          </button>;
+        })}
       </nav>
-      <aside className="panel" ref={box} aria-label={panels[panel].name}>{panels[panel].show()}</aside>
+      <aside className="panel" id="inspector" hidden={!panelOpen} aria-label={title}>
+        {panelOpen && <>
+          <div className="panel-top" onPointerDown={event => {
+            if (!compact.matches || (event.target as Element).closest('button')) return;
+            start.current = event.clientY;
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }} onPointerUp={event => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const delta = event.clientY - start.current;
+            if (delta < -35) setLarge(true);
+            if (delta > 35) large ? setLarge(false) : closePanel();
+          }}>
+            {parent && parent.id !== ROOT && tool('out', 'Вибрати групу навколо', () => select(parent.id, 'panel'))}
+            <h2>{title}</h2>
+            <button type="button" className="expand" aria-label={large ? 'Зменшити панель' : 'Розгорнути панель'} onClick={() => setLarge(!large)}><Icon name="open" size={18} /></button>
+            {tool('close', 'Закрити панель', closePanel)}
+          </div>
+          <div className="panel-body" ref={box}>{panels[panel].show()}</div>
+        </>}
+      </aside>
       <Canvas />
-      {state.note && <p className="note" role="status">{state.note.text}{state.note.action && <button type="button" onClick={state.note.action.run}>{state.note.action.label}</button>}</p>}
     </div>
   );
 }

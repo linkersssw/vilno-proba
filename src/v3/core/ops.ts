@@ -1,10 +1,10 @@
-import { hex, newId, ROOT, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
+import { flowOf, hex, lookOn, naturalOnPhone, newId, ROOT, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
 
 /* Дії над деревом. Кожна бере сторінку й повертає нову, стару не міняє: на цьому тримається «Скасувати». */
 
 export type Side = 'top' | 'bottom' | 'left' | 'right';
 /** Куди покласти: на номер у групі або впритул до елемента з якогось боку. */
-export type Place = { parent: string; index: number } | { beside: string; side: Side };
+export type Place = { parent: string; index: number } | { beside: string; side: Side; device?: 'phone' | 'desktop' };
 
 const MAX_COLS = 6;
 /** Більше чотирьох у ряд саме не росте: далі елементи переходять у новий ряд. */
@@ -39,13 +39,27 @@ export function patch(page: Page, id: string, change: object): Page {
   return node ? put(page, { ...node, ...change } as Node) : page;
 }
 
-/** undefined прибирає властивість зовсім: далі її знову вирішує система. */
+/** На телефоні природний розмір може відрізнятися від заданого на комп’ютері. */
 export function setLook(page: Page, id: string, device: 'desktop' | 'phone', change: Look): Page {
   const node = page.nodes[id];
   if (!node) return page;
   const next: Record<string, unknown> = { ...(device === 'phone' ? node.phone : node.look), ...change };
+  if (device === 'phone') {
+    for (const key of naturalOnPhone) {
+      if (key in change && change[key] === undefined && node.look[key] !== undefined) next[key] = null;
+    }
+  }
   for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
   if (device === 'desktop') return patch(page, id, { look: next });
+  return patch(page, id, { phone: Object.keys(next).length ? next : undefined });
+}
+
+/** «Як на комп’ютері» повертає успадкування лише для вибраних властивостей. */
+export function resetPhone(page: Page, id: string, keys: readonly (keyof Look)[]): Page {
+  const phone = page.nodes[id]?.phone;
+  if (!phone || !keys.some(key => key in phone)) return page;
+  const next = { ...phone };
+  for (const key of keys) delete next[key];
   return patch(page, id, { phone: Object.keys(next).length ? next : undefined });
 }
 
@@ -95,6 +109,12 @@ function withoutChild(box: BoxNode, id: string): BoxNode {
 }
 const swapChild = (box: BoxNode, from: string, to: string): BoxNode => ({ ...box, children: box.children.map(child => (child === from ? to : child)) });
 
+/** Рахуємо за видимим порядком, навіть коли його перевернули лише на телефоні. */
+export function besideChild(parent: BoxNode, id: string, device: 'desktop' | 'phone', after = true) {
+  const forward = lookOn(parent, device).reverse ? !after : after;
+  return { parent: parent.id, index: parent.children.indexOf(id) + (forward ? 1 : 0) };
+}
+
 /** Місце збоку перетворює на номер у групі. Якщо напрямок групи інший, загортає сусіда в нову. */
 function settle(page: Page, place: Place): { page: Page; parent: string; index: number } | null {
   if ('parent' in place) {
@@ -105,11 +125,11 @@ function settle(page: Page, place: Place): { page: Page; parent: string; index: 
   const parent = parentOf(page, place.beside);
   if (!parent) return null;
   const across = place.side === 'left' || place.side === 'right';
-  let after = place.side === 'bottom' || place.side === 'right';
-  const layout = layoutOf(parent);
+  const after = place.side === 'bottom' || place.side === 'right';
+  const device = place.device ?? 'desktop';
+  const layout = device === 'phone' ? flowOf(parent, device) : layoutOf(parent);
   if (parent.id === ROOT || across === (layout !== 'column')) {
-    if (parent.look.reverse) after = !after;
-    return { page, parent: parent.id, index: parent.children.indexOf(place.beside) + (after ? 1 : 0) };
+    return { page, ...besideChild(parent, place.beside, device, after) };
   }
   const wrap: BoxNode = { id: newId(), kind: 'box', look: across ? { layout: 'grid', cols: [1] } : { layout: 'column' }, children: [place.beside] };
   return { page: put(page, wrap, swapChild(parent, place.beside, wrap.id)), parent: wrap.id, index: after ? 1 : 0 };
@@ -194,9 +214,9 @@ export function stepPlace(page: Page, id: string, step: -1 | 1): Place | null {
   return parent.children[at + step] ? { parent: parent.id, index: step > 0 ? at + 2 : at - 1 } : null;
 }
 
-export function duplicate(page: Page, id: string) {
+export function duplicate(page: Page, id: string, device: 'desktop' | 'phone' = 'desktop') {
   const parent = parentOf(page, id);
-  return parent ? insert(page, { parent: parent.id, index: parent.children.indexOf(id) + 1 }, extract(page, id)) : null;
+  return parent ? insert(page, besideChild(parent, id, device), extract(page, id)) : null;
 }
 
 export function wrap(page: Page, id: string): { page: Page; id: string } | null {

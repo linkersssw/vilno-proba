@@ -13,6 +13,7 @@ export interface State extends Snap {
   future: Snap[];
   hover: string | null;
   panel: Panel;
+  panelOpen: boolean;
   device: Device;
   /** Куди ляже наступний елемент, якщо людина натиснула «+». */
   target: Place | null;
@@ -48,7 +49,8 @@ const fresh = (sample: string) => ({ sample, page: load(sample), selected: null,
 
 const LAST = 'vilno-proba-3-last';
 const first = localStorage.getItem(LAST) ?? '';
-let state: State = { ...fresh(Object.hasOwn(samples, first) ? first : 'event'), panel: 'add', device: innerWidth < 760 ? 'phone' : 'desktop' };
+export const compact = matchMedia('(max-width: 920px)');
+let state: State = { ...fresh(Object.hasOwn(samples, first) ? first : 'event'), panel: 'add', panelOpen: !compact.matches, device: compact.matches ? 'phone' : 'desktop' };
 const listeners = new Set<() => void>();
 let last = { tag: '', time: 0 };
 let saving = 0;
@@ -115,15 +117,26 @@ export function openSample(sample: string, reset = false) {
   if (reset) { clearTimeout(saving); localStorage.removeItem(storeKey(sample)); } else save();
   last.tag = '';
   localStorage.setItem(LAST, sample);
-  set({ ...fresh(sample), panel: 'add' });
+  set({ ...fresh(sample), panel: 'add', panelOpen: !compact.matches });
 }
 
-export function select(id: string | null, from: 'page' | 'panel' = 'page') {
+export function showPanel(panel: Panel, target: Place | null = null) {
+  set({ panel, panelOpen: true, menu: false, target, hover: null, hint: null, reveal: state.selected && !target ? { id: state.selected } : null });
+}
+
+export function closePanel() {
+  set({ panelOpen: false, menu: false, target: null, hover: null, hint: null });
+  document.querySelector<HTMLButtonElement>(`.rail [data-panel="${state.panel}"]`)?.focus({ preventScroll: true });
+}
+
+export function select(id: string | null, from: 'page' | 'panel' | 'canvas' = 'page') {
   if (id === ROOT) id = null;
-  // Натиснули на вже вибране — теж відкриваємо його налаштування: саме по них людина й прийшла.
-  const panel = from === 'panel' ? state.panel : state.panel === 'tree' ? 'tree' : id ? 'node' : state.panel === 'node' ? 'add' : state.panel;
-  if (id === state.selected && panel === state.panel && !state.target && !state.menu) return;
-  set({ selected: id, hover: null, target: null, menu: false, panel, ...(from === 'panel' && id ? { reveal: { id } } : {}) });
+  // На вузькому екрані дотик до сторінки звільняє місце під клавіатуру.
+  const keep = from === 'panel' || (state.panelOpen && state.panel === 'tree');
+  const panel = keep ? state.panel : id ? 'node' : state.panel === 'node' ? 'add' : state.panel;
+  const panelOpen = state.panelOpen && !(compact.matches && from === 'canvas');
+  if (id === state.selected && panel === state.panel && panelOpen === state.panelOpen && !state.target && !state.menu && !state.hint) return;
+  set({ selected: id, hover: null, target: null, hint: null, menu: false, panel, panelOpen, reveal: from === 'panel' && id ? { id } : null });
 }
 
 const looksEmpty = (node: Node) => node.kind === 'box' && node.children.length > 0 && !node.look.tone && !node.look.fill && !node.look.border && !node.photo;
@@ -152,9 +165,9 @@ export function placeForNew(section: boolean): Place {
   const [top] = ops.pathTo(page, selected);
   if (section) return { beside: top!, side: 'bottom' };
   const node = page.nodes[selected]!;
-  if (node.kind === 'box' && (selected === top || !node.children.length)) return { parent: selected, index: node.children.length };
+  if (node.kind === 'box' && (selected === top || !node.children.length)) return { parent: selected, index: currentLook(node).reverse ? 0 : node.children.length };
   const parent = ops.parentOf(page, selected)!;
-  return { parent: parent.id, index: parent.children.indexOf(selected) + (parent.look.reverse ? 0 : 1) };
+  return ops.besideChild(parent, selected, state.device);
 }
 
 /** Після появи тексту курсор одразу в ньому. */
@@ -166,7 +179,7 @@ export function add(tree: Tree, place: Place) {
   if (!done) return;
   if (tree.node.kind === 'text') focusNext = done.id;
   change(done.page, { select: done.id });
-  set({ target: null, menu: false, drop: null, reveal: { id: done.id }, panel: state.panel === 'tree' ? 'tree' : tree.node.kind === 'box' ? 'add' : 'node' });
+  set({ target: null, menu: false, drop: null, panelOpen: state.panelOpen && !compact.matches, reveal: { id: done.id }, panel: state.panel === 'tree' ? 'tree' : tree.node.kind === 'box' ? 'add' : 'node' });
 }
 export const addKind = (kind: Kind, place = placeForNew(false)) => add(elements[kind].make(), place);
 
@@ -200,7 +213,7 @@ export function paste() {
   } catch { /* У буфері не наше — вставляти нічого. */ }
 }
 export function duplicate() {
-  const done = state.selected && ops.duplicate(state.page, state.selected);
+  const done = state.selected && ops.duplicate(state.page, state.selected, state.device);
   if (!done) return;
   change(done.page, { select: done.id });
   set({ reveal: { id: done.id } });
@@ -212,6 +225,7 @@ export function remove() {
   const at = parent.children.indexOf(selected);
   const next = parent.children[at + 1] ?? parent.children[at - 1] ?? (parent.id === ROOT ? null : parent.id);
   change(ops.remove(page, selected), { select: next });
+  set({ target: null, hint: null, menu: false, reveal: next ? { id: next } : null });
   note('Видалено.', { label: 'Повернути', run: undo });
 }
 export function group() {
@@ -236,7 +250,7 @@ export function setLook(id: string, value: Look, tag?: string) {
   change(page, { tag: tag && `${id}-${tag}` });
 }
 /** Прибирає зміну для телефона: далі тут знову те, що на комп’ютері. */
-export const resetPhone = (id: string, keys: (keyof Look)[]) => change(ops.setLook(state.page, id, 'phone', Object.fromEntries(keys.map(key => [key, undefined]))));
+export const resetPhone = (id: string, keys: (keyof Look)[]) => change(ops.resetPhone(state.page, id, keys));
 export const currentLook = (node: Node) => lookOn(node, state.device);
 
 /** Сховане зникає зі сторінки, тому кажемо, де його потім шукати. */
@@ -276,6 +290,7 @@ export function onKey(event: KeyboardEvent) {
     if (state.dragging) return;
     if (state.menu || state.target) set({ menu: false, target: null });
     else if (typing) (event.target as HTMLElement).blur();
+    else if (state.panelOpen && (compact.matches || (event.target as Element)?.closest?.('.panel'))) closePanel();
     else if (state.selected) select(ops.parentOf(state.page, state.selected)?.id ?? null);
     return;
   }

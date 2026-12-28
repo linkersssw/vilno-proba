@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { lookOn, ROOT, titleOf, type BoxNode } from '../core/model';
-import { isInside, isTop, pathTo, type Place } from '../core/ops';
+import { besideChild, isInside, isTop, pathTo, type Place } from '../core/ops';
 import { Icon } from './Icon';
 import { get, hide, moveTo, select, set, useEditor } from './store';
 
@@ -56,7 +56,9 @@ export function TreePanel() {
       const node = now.nodes[over.id]!;
       const parent = pathTo(now, over.id).at(-2) ?? ROOT;
       const box = now.nodes[parent] as BoxNode;
-      const place: Place = over.where === 'in' ? { parent: over.id, index: (node as BoxNode).children.length } : { parent, index: box.children.indexOf(over.id) + (over.where === 'after' ? 1 : 0) };
+      const place: Place = over.where === 'in'
+        ? { parent: over.id, index: lookOn(node, device).reverse ? 0 : (node as BoxNode).children.length }
+        : besideChild(box, over.id, device, over.where === 'after');
       moveTo(id, place);
     };
     addEventListener('pointermove', onMove);
@@ -68,26 +70,25 @@ export function TreePanel() {
     const node = page.nodes[id];
     if (!node) return null;
     const open = isOpen(id);
-    const hidden = !!lookOn(node, device).hidden;
+    const { hidden, reverse } = lookOn(node, device);
     const inner = node.kind === 'box' && node.children.length > 0;
     return (
       <li key={id}>
         <div className="row" data-row={id} data-top={depth === 0 || undefined} data-on={id === selected || undefined} data-off={hidden || undefined} data-drop={drop?.id === id ? drop.where : undefined}
-          style={{ paddingLeft: depth * 14 }} onPointerDown={event => grab(event, id)} onPointerEnter={() => set({ hover: id })} onPointerLeave={() => set({ hover: null })}>
+          style={{ paddingLeft: Math.min(depth * 14, 98) }} onPointerDown={event => grab(event, id)} onPointerEnter={() => set({ hover: id })} onPointerLeave={() => set({ hover: null })}>
           {inner ? <button type="button" className="twist" aria-expanded={open} aria-label={open ? 'Згорнути' : 'Розгорнути'} onClick={() => turn([id])}><Icon name="open" size={14} /></button> : <span className="twist" />}
           <button type="button" className="row-name" aria-current={id === selected || undefined} onClick={() => select(id, 'panel')} onDoubleClick={() => set({ panel: 'node' })}><Icon name={node.kind} size={16} /><span>{titleOf(page, id)}</span></button>
           <button type="button" className="row-tool" aria-label="Налаштувати" title="Налаштувати" onClick={() => { select(id, 'panel'); set({ panel: 'node' }); }}><Icon name="tune" size={16} /></button>
           <button type="button" className="row-tool" data-eye="" aria-label={hidden ? 'Показати' : 'Сховати'} title={hidden ? 'Показати' : `Сховати${device === 'phone' ? ' на телефоні' : ''}`}
             onClick={() => hide(id, !hidden)}><Icon name={hidden ? 'hidden' : 'eye'} size={16} /></button>
         </div>
-        {inner && open && <ul>{rows(node.children, depth + 1)}</ul>}
+        {inner && open && <ul>{rows(reverse ? node.children.toReversed() : node.children, depth + 1)}</ul>}
       </li>
     );
   });
 
   return <>
-    <h2>Будова</h2>
-    <p className="lead">{root.children.length ? 'Тягніть рядки, щоб переставити. Стрілочка показує, що всередині.' : 'Тут з’явиться все, що ви додасте.'}</p>
+    <p className="lead">{root.children.length ? <><span className="mouse-tip">Перетягніть рядок, щоб змінити порядок.</span><span className="touch-tip">Виберіть рядок і пересуньте його стрілками.</span></> : 'Тут з’явиться все, що ви додасте.'}</p>
     <ul className="tree" ref={list}>{rows(root.children, 0)}</ul>
   </>;
 }

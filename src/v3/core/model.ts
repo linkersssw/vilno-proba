@@ -39,13 +39,18 @@ export interface Look {
 export interface Run { text: string; bold?: true; italic?: true; link?: string }
 export type Role = 'title' | 'heading' | 'subheading' | 'body' | 'small';
 
+/** null зберігає вибір «Уся», «За вмістом» чи «Своя». Відсутній ключ успадковує значення комп’ютера. */
+export const naturalOnPhone = ['size', 'height', 'ratio'] as const;
+type Natural = typeof naturalOnPhone[number];
+type PhoneLook = Omit<Look, Natural> & { [K in Natural]?: Look[K] | null };
+
 interface Base {
   id: string;
   /** Назва для власника. Відвідувач її не бачить. */
   name?: string;
   look: Look;
   /** Лише те, що на телефоні інакше. */
-  phone?: Look;
+  phone?: PhoneLook;
 }
 export interface BoxNode extends Base { kind: 'box'; children: string[]; photo?: string }
 export interface TextNode extends Base { kind: 'text'; role: Role; list?: 'bullet' | 'number'; runs: Run[] }
@@ -137,7 +142,9 @@ function wordsOf(page: Page, node: Node): string {
 /** Телефон — це комп’ютер плюс розумні зміни плюс те, що людина змінила сама. */
 export function lookOn(node: Node, device: 'desktop' | 'phone'): Look {
   if (device === 'desktop') return node.look;
-  return { ...node.look, ...(node.look.layout === 'grid' ? { cols: [1] } : {}), ...node.phone };
+  const look = { ...node.look, ...(node.look.layout === 'grid' ? { cols: [1] } : {}), ...node.phone };
+  for (const key of naturalOnPhone) if (look[key] === null) delete look[key];
+  return look as Look;
 }
 
 /** Як група лежить на цьому екрані. Сітка з одного стовпчика — це вже просто стовпчик. */

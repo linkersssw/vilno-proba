@@ -1,5 +1,5 @@
 import type { PointerEvent } from 'react';
-import { elements, type Kind, type Tree } from '../core/model';
+import { elements, ROOT, titleOf, type Kind, type Tree } from '../core/model';
 import { sections } from '../core/presets';
 import { startDrag } from './drag';
 import { Icon } from './Icon';
@@ -8,7 +8,10 @@ import { add, addKind, placeForNew, set, useEditor } from './store';
 const ready = sections.map(item => ({ ...item, look: item.make() }));
 
 export function AddPanel() {
-  const { target, selected } = useEditor();
+  const { page, target, selected } = useEditor();
+  const place = placeForNew(false);
+  const inside = 'parent' in place && selected === place.parent;
+  const destination = !selected || selected === ROOT ? 'У кінець сторінки' : `${inside ? 'Усередину' : 'Після'} «${titleOf(page, selected)}»`;
   const grab = (event: PointerEvent, tree: Tree, section: boolean) => {
     // Пальцем панель гортають, тому тягнути з неї можна лише мишкою. Натискання працює всюди.
     if (event.pointerType === 'mouse') startDrag(event.nativeEvent, { tree, section });
@@ -19,9 +22,7 @@ export function AddPanel() {
     onPointerLeave: () => set({ hint: null }), onBlur: () => set({ hint: null }),
   });
   return <>
-    <h2>Додати</h2>
-    <p className="lead">{target ? <>Стане туди, де жовта риска. <button type="button" className="link" onClick={() => set({ target: null })}>Скасувати</button></> : selected ? 'Натисніть, щоб додати після вибраного, або перетягніть.' : 'Натисніть, щоб додати в кінець, або перетягніть.'}</p>
-    <h3>Елементи</h3>
+    <p className="lead destination"><Icon name="down" size={17} />{target ? <>На місце жовтої риски <button type="button" className="link" onClick={() => set({ target: null })}>Скасувати</button></> : <span title={destination}>{destination}</span>}</p>
     <div className="items">
       {(Object.keys(elements) as Kind[]).map(kind => (
         <button type="button" key={kind} title={elements[kind].hint} {...show(false)} onPointerDown={event => grab(event, elements[kind].make(), false)} onClick={() => addKind(kind)}>
@@ -30,7 +31,6 @@ export function AddPanel() {
       ))}
     </div>
     <h3 id="ready">Готові секції</h3>
-    <p className="lead">Складені з тих самих елементів. Потім змінюйте як завгодно.</p>
     <div className="items is-wide">
       {ready.map(({ name, make, look }) => (
         <button type="button" key={name} {...show(true)} onPointerDown={event => grab(event, make(), true)} onClick={() => add(make(), placeForNew(true))}><Mini tree={look} />{name}</button>
@@ -41,7 +41,7 @@ export function AddPanel() {
 
 /** Схема секції. Малюється з неї самої, тому завжди на неї схожа. */
 function Mini({ tree }: { tree: Tree }) {
-  return <span className="mini" data-tone={tree.node.look.tone} aria-hidden="true"><Part tree={tree} /></span>;
+  return <span className="mini" data-tone={tree.node.look.tone} aria-hidden="true">{tree.children.length ? <Part tree={tree} /> : <Icon name="plus" size={24} />}</span>;
 }
 function Part({ tree: { node, children } }: { tree: Tree }) {
   if (node.kind !== 'box') return <i data-kind={node.kind} data-role={node.kind === 'text' ? node.role : undefined} />;

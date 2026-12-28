@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { isGrid } from '../core/css';
 import { elements, flowOf, kindName, ROOT, type BoxNode, type Kind, type Page } from '../core/model';
-import { parentOf, pathTo, resizeCols, type Place } from '../core/ops';
+import { besideChild, parentOf, pathTo, resizeCols, type Place } from '../core/ops';
 import { markFor, startDrag, type Rect } from './drag';
 import { Icon } from './Icon';
-import { addKind, get, patch, set, useEditor } from './store';
+import { addKind, currentLook, get, patch, set, showPanel, useEditor } from './store';
 
 interface Point { x: number; y: number }
 interface Marks { selected?: Rect; hover?: Rect; drop?: Rect; section?: Rect; end?: number; gutters: { grid: string; edge: number; x: number; rect: Rect }[]; empties: { id: string; rect: Rect }[]; plus?: Point; scroll: number; view: { width: number; height: number } }
@@ -77,7 +77,7 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
   const isOpen = (place: Place) => menu && JSON.stringify(target) === JSON.stringify(place);
   const topId = selected ? pathTo(page, selected)[0] : undefined;
   const sections = (page.nodes[ROOT] as BoxNode).children;
-  const next: Place | null = node && parent && parent.id !== ROOT ? { parent: parent.id, index: parent.children.indexOf(node.id) + (parent.look.reverse ? 0 : 1) } : null;
+  const next: Place | null = node && parent && parent.id !== ROOT ? besideChild(parent, node.id, state.device) : null;
 
   // Навели на «+» — жовта риска показує, куди саме воно додасть.
   const show = (place: Place) => ({ onPointerEnter: () => set({ hint: place }), onPointerLeave: () => set({ hint: null }) });
@@ -86,7 +86,7 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
       onClick={() => (isOpen(place) ? set({ menu: false, target: null }) : set({ target: place, menu: true }))}><Icon name="plus" size={16} /></button>
   );
   const sectionPlus = (y: number, place: Place, label: ReactNode) => (
-    <button type="button" className="plus" data-wide="" style={spot(marks.view.width / 2, y)} {...show(place)} onClick={() => set({ target: place, menu: false, panel: 'add' })}><Icon name="plus" size={18} />{label}</button>
+    <button type="button" className="plus" data-wide="" style={spot(marks.view.width / 2, y)} {...show(place)} onClick={() => showPanel('add', place)}><Icon name="plus" size={18} />{label}</button>
   );
   const line = dragging ? drop : target ?? hint;
   // Секція на весь екран закінчується рівно з екраном, і пів кнопки сховалося б за краєм.
@@ -105,16 +105,16 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
       {!dragging && !sections.length && (
         <div className="blank" style={{ ...spot(0, marks.view.height * .3), width: marks.view.width * scale }}>
           <p>Сторінка порожня.<br />Почніть із готової секції або з одного елемента.</p>
-          <button type="button" className="plus" data-wide="" onClick={() => set({ panel: 'add' })}><Icon name="plus" size={18} />Додати</button>
+          <button type="button" className="plus" data-wide="" onClick={() => showPanel('add')}><Icon name="plus" size={18} />Додати</button>
         </div>
       )}
       {!dragging && !typing && <>
         {marks.gutters.map(gutter => <Gutter key={gutter.grid + gutter.edge} {...gutter} doc={doc} />)}
         {marks.empties.map(({ id, rect }) => plus(id, { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 }, { parent: id, index: 0 }, 'Додати сюди'))}
-        {next && marks.plus && plus('next', marks.plus, next, 'Додати поруч')}
+        {!TOUCH && next && marks.plus && plus('next', marks.plus, next, 'Додати поруч')}
         {marks.section && topId && topId !== sections.at(-1) && sectionPlus(inSight(marks.section.bottom), { beside: topId, side: 'bottom' }, 'Секція')}
         {marks.end !== undefined && sectionPlus(marks.end, { parent: ROOT, index: sections.length }, 'Додати секцію')}
-        {node && marks.selected && <Tag id={node.id} name={kindName(page, node.id)} rect={marks.selected} scroll={marks.scroll} scale={scale} />}
+        {!TOUCH && node && marks.selected && <Tag id={node.id} name={kindName(page, node.id)} rect={marks.selected} scroll={marks.scroll} scale={scale} />}
         {menu && target && marks.drop && <Menu place={target} rect={marks.drop} marks={marks} scale={scale} />}
       </>}
     </div>
@@ -122,16 +122,15 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
 }
 
 const TOUCH = matchMedia('(pointer: coarse)').matches;
-const TAG = TOUCH ? 32 : 24;
+const TAG = 24;
 /**
  * Ручка: за неї тягнуть. Стоїть збоку від рамки, бо зверху закривала б текст над вибраним.
  * Секції збоку місця немає, тому в неї ярличок із назвою зверху. Верх сховався — ручка лишається біля краю екрана.
  */
 function Tag({ id, name, rect, scroll, scale }: { id: string; name: string; rect: Rect; scroll: number; scale: number }) {
-  // Поле сторінки на телефоні вузьке, тому там ручка вужча, зате вища.
   const width = Math.min(TAG, rect.left * scale);
   const side = width >= 16;
-  const height = (side && TOUCH ? 44 : TAG) / scale;
+  const height = TAG / scale;
   const above = rect.top - height;
   const top = !side && above >= scroll ? above : Math.min(Math.max(rect.top, scroll), Math.max(rect.top, rect.bottom - height));
   return (
@@ -166,7 +165,7 @@ function look(page: Page, doc: Document, state: ReturnType<typeof get>): Marks {
   }
   if (marks.selected && parent && parent.id !== ROOT) {
     const rect = marks.selected;
-    const beside = rectOf(parent.children[parent.children.indexOf(selected!) + (parent.look.reverse ? -1 : 1)]);
+    const beside = rectOf(parent.children[parent.children.indexOf(selected!) + (currentLook(parent).reverse ? -1 : 1)]);
     // Посередині проміжку до сусіда, щоб не лягати ні на той текст, ні на цей.
     const middle = (from: number, to: number | undefined) => (to !== undefined && to >= from ? from + Math.min(14, (to - from) / 2) : from + 14);
     // Ближче до середини групи: під вузькою кнопкою «+» ліг би на початок тексту нижче.
