@@ -31,13 +31,11 @@ export const samples: Record<string, { name: string; make: () => Page }> = {
   event: {
     name: 'Середня',
     make: () => build('Тиха субота', themes.Шавлія!, [
-      section({ tone: 'tint', pad: 4 },
-        box({ layout: 'grid', cols: [3, 2], gap: 4, valign: 'center' },
-          box({ layout: 'column' },
-            text('title', 'Тиха субота за містом'),
-            text('body', 'Один день без телефонів: ліс, спільний обід і вогнище. Збираємо пів сотні людей двічі на рік.'),
-            box({ layout: 'row', gap: 1 }, button('Взяти участь', 'https://example.com/join'), button('Програма дня', '#plan', { button: 'outline' }))),
-          image('art:hills', { ratio: 'portrait' }))),
+      named('cover', 'Перший екран', section({ layout: 'columns', cols: [3, 2], tone: 'tint', pad: 4, valign: 'center' },
+        text('title', 'Тиха субота за містом'),
+        text('body', 'Один день без телефонів: ліс, спільний обід і вогнище. Збираємо пів сотні людей двічі на рік.'),
+        button('Взяти участь', 'https://example.com/join'), button('Програма дня', '#plan', { button: 'outline' }),
+        image('art:hills', { ratio: 'portrait', zone: 'end' }))),
       named('plan', 'Програма', section({ width: 'narrow' },
         text('heading', 'Як мине день'),
         rows(['9:30', 'Автобус від вокзалу'], ['11:00', 'Прогулянка лісом, шість кілометрів'], ['14:00', 'Обід, який готуємо разом'], ['18:00', 'Вогнище й дорога додому']))),

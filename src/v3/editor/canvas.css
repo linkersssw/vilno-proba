@@ -56,3 +56,16 @@ html { scrollbar-width: thin; overflow-anchor: none; }
 .gutter:hover::after, .gutter[data-on]::after { opacity: 1; }
 .over :focus-visible { outline: 2px solid #ffbf1f; outline-offset: 1px; }
 body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none; }
+
+.zone-hint { display: grid; place-items: start center; pointer-events: none; border: 2px dashed #106748; background: #e4f4eb50; }
+.zone-hint[data-active=true] { border-style: solid; background: #ffbf1f44; }
+.zone-hint span { padding: 3px 8px; background: #106748; border-radius: 0 0 5px 5px; }
+.over .handle { width: 14px; height: 18px; background: white; border: 2px solid #106748; border-radius: 5px; translate: -50% -50%; cursor: ew-resize; touch-action: none; }
+.over .handle[data-gap] { background: #106748; width: 7px; height: 18px; box-shadow: 0 0 0 1px white; }
+.over .handle[data-y=true] { width: 18px; height: 7px; cursor: ns-resize; }
+.over .handle:hover { background: #ffbf1f; }
+
+/* З відкритою шухлядою меню й полотно мають одну спільну прокрутку. */
+@media (max-height: 500px) {
+  .site > section.box { max-height: none !important; position: relative !important; }
+}

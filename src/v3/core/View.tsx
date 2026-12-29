@@ -3,12 +3,13 @@ import { mobileMenu } from './menu.js';
 import { menuFor } from './appearance';
 import { isInside } from './ops';
 import { slider } from './slider.js';
-import { iconOf, photosOf, href, lookOn, plain, ROOT, type ButtonNode, type ImageNode, type Node, type Page, type Run, type TextNode } from './model';
+import { hasZones, inButtonRow, lanesOf, zoneOf, zoneMenu, type BoxNode, iconOf, photosOf, href, lookOn, plain, ROOT, type ButtonNode, type ImageNode, type Node, type Page, type Run, type TextNode } from './model';
 import { linesOf } from './richText';
 
 /** Чим редактор підміняє показ. Без цього виходить сторінка, яку бачить відвідувач. */
 export interface EditParts {
   selected?: string | null;
+  locked?: boolean;
   Text: ComponentType<{ node: TextNode }>;
   Label: ComponentType<{ node: ButtonNode }>;
   slide?: { id: string; index: number };
@@ -19,7 +20,9 @@ interface Props { page: Page; photo: (src: string) => string | undefined; edit?:
 
 export function PageView(props: Props) {
   const root = props.page.nodes[ROOT];
-  return <div className="site">{root?.kind === 'box' && root.children.map(id => <NodeView key={id} {...props} id={id} top />)}</div>;
+  const back = root?.kind === 'box' && root.photo && props.photo(root.photo);
+  const backgroundImage = back ? `linear-gradient(color-mix(in srgb, var(--bg) 85%, transparent) 0 100%), url("${back}")` : undefined;
+  return <div className="site" style={{ backgroundImage }}>{root?.kind === 'box' && root.children.map(id => <NodeView key={id} {...props} id={id} top />)}</div>;
 }
 
 /** Порожнє відвідувач не бачить. Група з тлом чи висотою не порожня: її могли поставити навмисно. */
@@ -37,6 +40,7 @@ function NodeView({ id, top, ...props }: Props & { id: string; top?: boolean }):
   const { page, photo, edit } = props;
   const node = page.nodes[id];
   if (!node || (!edit && isEmpty(page, node))) return null;
+  const locked = edit?.locked || node.locked;
   const mark = { id, 'data-id': edit ? id : undefined };
 
   switch (node.kind) {
@@ -52,23 +56,59 @@ function NodeView({ id, top, ...props }: Props & { id: string; top?: boolean }):
         {menu && showMenu && <MenuButton id={id} section={menu.section.id} edit={edit} inside={!!edit?.selected && isInside(page, edit.selected, id)} />}
         <Tag {...mark} className="box" data-tone={node.look.fill ? undefined : node.look.tone} data-fill={node.look.fill ? '' : undefined} data-photo={back ? '' : undefined} data-empty={edit && !node.children.length ? '' : undefined}>
           {back && <><img className="back" src={back} alt="" draggable={false} /><span className="shade" /></>}
-          {node.children.map(child => <NodeView key={child} {...props} id={child} />)}
+          <Contents {...props} edit={edit && locked ? { ...edit, locked } : edit} box={node} />
         </Tag>
       </>;
     }
     case 'text': {
       const { Tag, Line } = textTags(node);
-      if (edit) return <edit.Text key={Tag} node={node} />;
+      if (edit && !locked) return <edit.Text key={Tag} node={node} />;
       return <Tag {...mark} className="text" data-role={node.role} data-list={node.list}>{linesOf(node.runs).map((runs, i) => <Line className="line" key={i}>{runs.map((run, j) => <RunView key={j} run={run} page={page} />)}</Line>)}</Tag>;
     }
-    case 'image': return <ImageView node={node} mark={mark} {...props} />;
+    case 'image': return <ImageView node={node} mark={mark} {...props} edit={edit && locked ? { ...edit, locked } : edit} />;
     case 'button': {
       const style = { ...mark, className: 'button', 'data-button': node.look.button };
+      if (edit && locked) return <span {...style}>{node.label}</span>;
       if (edit) return <span {...style}><edit.Label node={node} /></span>;
       return <a {...style} href={href(page, node.link)}>{node.label}</a>;
     }
     case 'line': return <hr {...mark} className="rule" />;
   }
+}
+
+function Contents({ box, ...props }: Props & { box: BoxNode }) {
+  const { page, edit } = props;
+  const children = box.children.filter(id => edit || !isEmpty(page, page.nodes[id]!));
+  const view = (id: string) => <NodeView key={id} {...props} id={id} />;
+  function items(ids: string[]) {
+    const out: ReactNode[] = [];
+    for (let i = 0; i < ids.length;) {
+      const id = ids[i]!;
+      if (!inButtonRow(box, page.nodes[id]!)) { out.push(view(id)); i++; continue; }
+      const start = i;
+      while (i < ids.length && inButtonRow(box, page.nodes[ids[i]!]!)) i++;
+      out.push(<div key={id} className="button-row">{ids.slice(start, i).map(view)}</div>);
+    }
+    return out;
+  }
+  if (!hasZones(box.look)) return items(children);
+  const menu = zoneMenu(page, box);
+  return lanesOf(box.look).map(zone => {
+    const ids = children.filter(id => zoneOf(box, page.nodes[id]!) === zone);
+    const toggle = zone === 'end' && menu?.enabled && ids.some(id => !lookOn(page.nodes[id]!, 'phone').hidden);
+    const id = box.id + '-' + zone;
+    const inside = !!edit?.selected && ids.some(child => isInside(page, edit.selected!, child));
+    return <Lane key={zone} id={id} zone={zone} edit={edit} section={box.id} toggle={!!toggle} inside={inside}>{items(ids)}</Lane>;
+  });
+}
+
+function Lane({ id, zone, edit, section, toggle, inside, children }: {
+  id: string; zone: string; edit?: EditParts; section: string; toggle: boolean; inside: boolean; children: ReactNode;
+}) {
+  return <>
+    {toggle && <MenuButton id={id} section={section} edit={edit} inside={inside} />}
+    <div id={id} data-zone={zone} className="lane box">{children}</div>
+  </>;
 }
 
 function MenuButton({ id, section, edit, inside }: { id: string; section: string; edit?: EditParts; inside: boolean }) {
@@ -122,7 +162,7 @@ function ImageView({ node, mark, page, photo, edit }: Props & { node: ImageNode;
     if (slides.length > 1) return <Carousel node={node} mark={mark} page={page} edit={edit} slides={slides} />;
   }
   const src = node.src && photo(node.src);
-  if (!src) return edit ? <div {...mark} className="image no-image" data-ratio={lookOn(node, 'desktop').ratio} data-small={typeof node.look.size === 'string' ? '' : undefined}><edit.NoImage node={node} /></div> : null;
+  if (!src) return edit ? <div {...mark} className="image no-image" data-ratio={lookOn(node, 'desktop').ratio} data-small={typeof node.look.size === 'string' ? '' : undefined}>{!edit.locked && <edit.NoImage node={node} />}</div> : null;
   const style = { objectPosition: `${node.focus[0]}% ${node.focus[1]}%` };
   const link = !edit && href(page, node.link);
   if (link) return <a {...mark} className="image" href={link} style={style}><img src={src} alt={node.alt} style={style} /></a>;

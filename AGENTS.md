@@ -49,7 +49,7 @@
 | Дії: додати, перенести, видалити; лагодження збереженого | `src/v3/core/ops.ts` |
 | Показ сторінки та її стилі | `src/v3/core/View.tsx`, `css.ts`, `page.css` |
 | Теми, шрифти, контраст, кольори елементів | `src/v3/core/theme.ts`, `appearance.ts` |
-| Меню шапки на телефоні | `headerParts` у `src/v3/core/model.ts`, `menu.js`, `View.tsx` |
+| Меню шапки на телефоні | `zoneMenu` для зон, `headerParts` для старих шапок у `src/v3/core/model.ts`, `menu.js`, `menu.css`, `View.tsx` |
 | Текст: жирний, курсив, посилання | `src/v3/core/richText.ts`, набір — `src/v3/editor/RichText.tsx` |
 | Значки. Значок — це фото з адресою `icon:назва` | `src/v3/core/icons.ts`, вибір — `src/v3/editor/Icons.tsx` |
 | Готові секції й сторінки-приклади | `src/v3/core/presets.ts`, `samples.ts` |

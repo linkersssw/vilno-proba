@@ -5,17 +5,19 @@ import { linkAt, setLink } from '../core/richText';
 import { pageFrame, startDrag } from './drag';
 import { Icon, type IconName } from './Icon';
 import { mark, marked, restore, selectionIn, type Range } from './RichText';
-import { currentLook, duplicate, hide, patch, remove, select, set, showPanel, step, steps, useEditor } from './store';
+import { group, lock, lockedAt, currentLook, duplicate, hide, patch, remove, select, set, showPanel, step, steps, useEditor } from './store';
 
 /**
  * Стрілки лишаються на місці, тож «вище» можна натиснути кілька разів поспіль.
  * На телефоні дії під сторінкою, щоб до них можна було дотягтися великим пальцем.
  */
 export function Bar() {
-  const { page, selected, target, menu } = useEditor();
+  const { page, selected, target, menu, extra } = useEditor();
   return (
     <div className="bar" role="toolbar" aria-label="Дії з вибраним" onMouseDown={event => { if (!(event.target as Element).closest('input, .other')) event.preventDefault(); }}>
       {target && !menu ? <p><Icon name="plus" size={17} />Виберіть секцію для цього місця</p>
+        : selected && lockedAt(selected) ? <button type="button" onClick={() => lock(lockedAt(selected)!)}><Icon name="lock" />Розблокувати</button>
+        : extra.length ? <><p>Вибрано {extra.length + 1}</p><button type="button" onClick={group}><Icon name="out" />Згрупувати</button><button type="button" onClick={() => set({ extra: [] })}><Icon name="close" />Скасувати вибір</button></>
         : selected && page.nodes[selected] ? <Actions key={selected} page={page} id={selected} />
         : <p><Icon name="cursor" size={17} />Виберіть елемент на сторінці, щоб змінити його</p>}
     </div>

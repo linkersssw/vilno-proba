@@ -71,9 +71,11 @@ a.button:hover { filter: brightness(1.08); }
 }
 
 .menu-toggle { display: none; }
-@media (max-width: 640px) {
-  .menu-toggle { display: grid; grid-row: 1; grid-column: 2; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--menu-ink); cursor: pointer; }
-  .menu-toggle:hover, .menu-toggle[aria-expanded=true] { background: color-mix(in srgb, currentColor 9%, transparent); }
-  .menu-toggle[aria-expanded=false] + .box, .menu-toggle[aria-expanded=false] .cross, .menu-toggle[aria-expanded=true] .bars { display: none !important; }
-  .menu-toggle + .box > .button { flex: none !important; }
-}
+
+.site { background-size: cover; background-position: center; }
+.lane, .button-row { display: flex; min-width: 0; gap: inherit; }
+.button-row { flex-flow: row wrap; gap: min(12px, 3vw); max-width: 100%; }
+.lane:empty, .button-row:empty { display: none; }
+@keyframes appear-fade { from { opacity: 0; } }
+@keyframes appear-rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes appear-zoom { from { opacity: 0; transform: scale(.93); } }

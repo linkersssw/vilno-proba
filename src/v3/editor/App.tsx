@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { kindName, ROOT } from '../core/model';
+import { iconOf, kindName, ROOT } from '../core/model';
 import { isTop, parentOf } from '../core/ops';
 import { samples } from '../core/samples';
 import { AddPanel } from './AddPanel';
@@ -23,6 +23,10 @@ const failed = () => note('Не вдалося зібрати сторінку. 
 export function App() {
   const state = useEditor();
   const { page, panel, panelOpen, device, sample, saved, past, future, selected, target } = state;
+  const [mobile, setMobile] = useState(compact.matches);
+  const { inspector, tablet, extra } = state;
+  const node = selected ? page.nodes[selected] : undefined;
+  const properties = useRef<HTMLDivElement>(null);
   const kind = panel === 'node' && selected ? page.nodes[selected]?.kind : undefined;
   /** Натиснули «Додати секцію» на сторінці — одразу показуємо готові секції, а не початок панелі. */
   const wantsSection = panel === 'add' && !!target && ('parent' in target ? target.parent === ROOT : isTop(page, target.beside));
@@ -38,7 +42,8 @@ export function App() {
   useEffect(() => {
     function resize() {
       const { selected } = get();
-      set({ device: compact.matches ? 'phone' : 'desktop', panelOpen: !compact.matches, target: null, menu: false, reveal: selected ? { id: selected } : null });
+      setMobile(compact.matches);
+      set({ panel: !compact.matches && get().panel === 'node' ? 'tree' : get().panel, tablet: false, device: compact.matches ? 'phone' : 'desktop', panelOpen: !compact.matches, target: null, menu: false, reveal: selected ? { id: selected } : null });
     }
     compact.addEventListener('change', resize);
     return () => compact.removeEventListener('change', resize);
@@ -72,15 +77,16 @@ export function App() {
   useEffect(() => {
     if (panel !== 'tree') box.current?.scrollTo(0, 0);
     if (!panelOpen) setLarge(false);
-  }, [panel, kind, selected, panelOpen]);
+  }, [panel, kind, panelOpen, mobile && selected]);
+  useEffect(() => { properties.current?.scrollTo(0, 0); }, [selected, !!extra.length]);
   // Додали секцію — теж: можна одразу взяти наступну.
   useEffect(() => {
     const ready = wantsSection && box.current?.querySelector<HTMLElement>('#ready');
-    if (ready) box.current!.scrollTo(0, ready.offsetTop - 14);
+    if (ready) box.current!.scrollTo(0, ready.offsetTop - (compact.matches ? 58 : 14));
   }, [wantsSection, target]);
 
   // Інший екран — інша висота всього. Без цього вибране втекло б з очей.
-  const show = (next: typeof device) => set({ device: next, reveal: selected ? { id: selected } : null });
+  const show = (next: typeof device, tablet = false) => set({ device: next, tablet, reveal: selected ? { id: selected } : null });
   const tool = (icon: IconName, label: string, run: () => void, off = false) => (
     <button type="button" aria-label={label} title={label} disabled={off} onClick={run}><Icon name={icon} /></button>
   );
@@ -89,7 +95,7 @@ export function App() {
   const status = saved ? 'Збережено' : 'Зберігаємо…';
 
   return (
-    <div className="editor" ref={editor} data-closed={!panelOpen || undefined} data-large={panelOpen && large || undefined}>
+    <div className="editor" ref={editor} data-closed={!panelOpen || undefined} data-folded={!inspector || undefined} data-large={panelOpen && large || undefined}>
       <header className="top">
         <div className="project">
           <h1><Flower /><span>Vilno</span></h1>
@@ -102,7 +108,8 @@ export function App() {
           <p className="state" role="status" aria-label={status} title={status} data-saved={saved}><span>{status}</span></p>
         </div>
         <div className="tools is-switch" role="group" aria-label="Як показати сторінку">
-          <button type="button" aria-pressed={device === 'desktop'} onClick={() => show('desktop')}><Icon name="desktop" />Комп’ютер</button>
+          <button type="button" aria-pressed={device === 'desktop' && !tablet} onClick={() => show('desktop')}><Icon name="desktop" />Комп’ютер</button>
+          <button type="button" aria-pressed={tablet} onClick={() => show('desktop', true)}><Icon name="tablet" />Планшет</button>
           <button type="button" aria-pressed={device === 'phone'} onClick={() => show('phone')}><Icon name="phone" />Телефон</button>
         </div>
         <div className="tools end">
@@ -115,6 +122,7 @@ export function App() {
       </header>
       <nav className="rail" aria-label="Панелі">
         {(Object.keys(panels) as Panel[]).map(key => {
+          if (!mobile && key === 'node') return null;
           const active = panelOpen && key === panel;
           return <button type="button" key={key} data-panel={key} aria-controls="inspector" aria-expanded={active}
             onClick={() => active ? closePanel() : showPanel(key)}>
@@ -142,7 +150,38 @@ export function App() {
           <div className="panel-body" ref={box}>{panels[panel].show(selected)}</div>
         </>}
       </aside>
+      {!mobile && panelOpen && <Splitter side="left" />}
       <Canvas />
+      {!mobile && (inspector ? <aside className="panel properties" aria-label="Властивості" id="properties">
+        <div className="panel-top">
+          <Icon name={extra.length ? 'out' : node?.kind === 'image' && iconOf(node) ? 'icon' : node?.kind ?? 'tune'} size={18} />
+          <h2>{extra.length ? `Вибрано · ${extra.length + 1}` : selected ? kindName(page, selected) : 'Властивості'}</h2>
+          {tool('panel', 'Згорнути властивості', () => set({ inspector: false }))}
+        </div>
+        <div className="panel-body" ref={properties}><NodePanel key={selected} /></div>
+        <Splitter side="right" />
+      </aside> : <button type="button" className="reopen" aria-label="Відкрити властивості" title="Відкрити властивості" onClick={() => set({ inspector: true })}><Icon name="panel" /></button>)}
+
     </div>
   );
+}
+
+function Splitter({ side }: { side: 'left' | 'right' }) {
+  const left = side === 'left';
+  const min = left ? 246 : 292;
+  const resize = (el: HTMLElement, size: number) => {
+    el.closest<HTMLElement>('.editor')!.style.setProperty(left ? '--left' : '--right', Math.min(440, Math.max(min, size)) + 'px');
+  };
+  return <div className={'splitter ' + side} role="separator" aria-orientation="vertical" tabIndex={0}
+    aria-label={left ? 'Ширина лівої панелі' : 'Ширина властивостей'}
+    onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)}
+    onPointerMove={event => {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) resize(event.currentTarget, left ? event.clientX : innerWidth - event.clientX);
+    }}
+    onKeyDown={event => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      const rect = event.currentTarget.getBoundingClientRect();
+      resize(event.currentTarget, (left ? rect.x + 4 : innerWidth - rect.x - 4) + (left === (event.key === 'ArrowRight') ? 16 : -16));
+    }} />;
 }
