@@ -48,8 +48,8 @@ html { scrollbar-width: thin; overflow-anchor: none; }
 @media (pointer: coarse) {
   .over .plus, .over .plus[data-wide], .over .menu button, .pick-photo { min-width: 44px; min-height: 44px; }
 }
-.menu { display: grid; width: 210px; padding: 6px; border-radius: 12px; background: #fff; color: #13291f; box-shadow: 0 6px 28px #0005; }
-.over .menu button { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 10px; border-radius: 7px; font-size: 15px; font-weight: 400; text-align: left; }
+.menu { display: grid; width: 210px; max-height: calc(100vh - 12px); overflow-y: auto; padding: 6px; border-radius: 12px; background: #fff; color: #13291f; box-shadow: 0 6px 28px #0005; }
+.over .menu button { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 7px; font-size: 15px; font-weight: 400; text-align: left; }
 .over .menu button:hover, .over .menu button:focus-visible { background: #def1e5; }
 .gutter { width: 14px; translate: -50% 0; cursor: col-resize; touch-action: none; }
 .gutter::after { content: ""; position: absolute; inset: 0 5px; border-radius: 3px; background: #1e7a4d; opacity: .35; }

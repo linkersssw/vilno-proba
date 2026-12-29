@@ -1,10 +1,14 @@
 import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
+import { mobileMenu } from './menu.js';
+import { menuFor } from './appearance';
+import { isInside } from './ops';
 import { slider } from './slider.js';
 import { iconOf, photosOf, href, lookOn, plain, ROOT, type ButtonNode, type ImageNode, type Node, type Page, type Run, type TextNode } from './model';
 import { linesOf } from './richText';
 
 /** Чим редактор підміняє показ. Без цього виходить сторінка, яку бачить відвідувач. */
 export interface EditParts {
+  selected?: string | null;
   Text: ComponentType<{ node: TextNode }>;
   Label: ComponentType<{ node: ButtonNode }>;
   slide?: { id: string; index: number };
@@ -38,13 +42,19 @@ function NodeView({ id, top, ...props }: Props & { id: string; top?: boolean }):
   switch (node.kind) {
     case 'box': {
       const Tag = top ? 'section' : 'div';
+      const menu = !top && menuFor(page, node);
+      const showMenu = menu && (edit || node.children.some(child => {
+        const item = page.nodes[child]!;
+        return !isEmpty(page, item) && !lookOn(item, 'phone').hidden;
+      }));
       const back = node.photo && photo(node.photo);
-      return (
+      return <>
+        {menu && showMenu && <MenuButton id={id} section={menu.section.id} edit={edit} inside={!!edit?.selected && isInside(page, edit.selected, id)} />}
         <Tag {...mark} className="box" data-tone={node.look.fill ? undefined : node.look.tone} data-fill={node.look.fill ? '' : undefined} data-photo={back ? '' : undefined} data-empty={edit && !node.children.length ? '' : undefined}>
           {back && <><img className="back" src={back} alt="" draggable={false} /><span className="shade" /></>}
           {node.children.map(child => <NodeView key={child} {...props} id={child} />)}
         </Tag>
-      );
+      </>;
     }
     case 'text': {
       const { Tag, Line } = textTags(node);
@@ -59,6 +69,25 @@ function NodeView({ id, top, ...props }: Props & { id: string; top?: boolean }):
     }
     case 'line': return <hr {...mark} className="rule" />;
   }
+}
+
+function MenuButton({ id, section, edit, inside }: { id: string; section: string; edit?: EditParts; inside: boolean }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const editing = !!edit;
+  const control = useRef<ReturnType<typeof mobileMenu>>(undefined);
+  useEffect(() => {
+    if (!editing) return;
+    const menu = mobileMenu(ref.current!, true);
+    control.current = menu;
+    return () => menu.destroy();
+  }, [editing]);
+  // Вибір посилання через «Будову» теж має відкрити меню.
+  useEffect(() => { if (inside) control.current?.show(true); }, [inside, edit?.selected]);
+  return <button type="button" ref={ref} className="menu-toggle" aria-label="Відкрити меню" aria-expanded="false" aria-controls={id} data-section={editing ? section : undefined}>
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path className="bars" d="M3 5h18M3 12h18M3 19h18" /><path className="cross" d="m5 5 14 14M5 19 19 5" />
+    </svg>
+  </button>;
 }
 
 export function textTags(node: TextNode) {

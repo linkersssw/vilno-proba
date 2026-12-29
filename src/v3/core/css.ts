@@ -1,6 +1,7 @@
-import { lookOn, ROOT, iconOf, smallWidth, type Align, type BoxNode, type Look, type Node, type Page } from './model';
+import { headerParts, lookOn, ROOT, iconOf, smallWidth, type Align, type BoxNode, type Look, type Node, type Page } from './model';
 import { layoutOf, parentOf } from './ops';
-import { fillVars, themeCss } from './theme';
+import { buttonPaint, colorsAt, elementInk, menuFor } from './appearance';
+import { fillVars, fonts, readable, themeCss } from './theme';
 
 type Device = 'desktop' | 'phone';
 type Css = Record<string, string | number | undefined>;
@@ -27,7 +28,10 @@ export function alignOf(page: Page, node: Node, device: Device): Exclude<Align, 
   return 'start';
 }
 
-const outline = ({ border, stroke }: Look) => (border ? `${border === 'thick' ? 2 : 1}px solid var(${stroke === 'accent' ? '--hot' : stroke === 'ink' ? '--fg' : '--line'})` : undefined);
+const outline = ({ border, stroke, edgeColor }: Look) => {
+  const color = edgeColor ?? `var(${stroke === 'accent' ? '--hot' : stroke === 'ink' ? '--fg' : '--line'})`;
+  return border ? `${border === 'thick' ? 2 : 1}px solid ${color}` : undefined;
+};
 
 const shown = (page: Page, box: BoxNode, device: Device) => {
   const children = box.children.filter(id => page.nodes[id] && !lookOn(page.nodes[id], device).hidden);
@@ -82,6 +86,9 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
     if (look.below) css['margin-bottom'] = space(gaps[look.below]!);
   }
 
+  if (look.shadow) css['box-shadow'] = '0 4px 14px #0002';
+  if (look.font && (node.kind === 'text' || node.kind === 'button')) css['font-family'] = fonts[look.font].css;
+
   switch (node.kind) {
     case 'box': {
       if (look.fill) Object.assign(css, fillVars(page.theme, look.fill));
@@ -112,7 +119,7 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
         const edge = look.width === 'full' ? '0px' : device === 'phone' ? '20px' : '40px';
         const tall = (step: number) => space(sectionPads[step]! * (device === 'phone' ? .7 : 1));
         css.padding = `${tall(up)} ${width ? `max(${edge}, calc((100% - ${width}px) / 2))` : edge} ${tall(down)}`;
-        if (look.divider) css['border-bottom'] = '1px solid var(--line)';
+        if (look.divider) css['border-bottom'] = `1px solid ${look.edgeColor ?? 'var(--line)'}`;
         // Без власного тла крізь шапку просвічував би текст, що проїжджає під нею. Зависока шапка гортається сама й не закриває сторінку.
         if (stuckId(page, device) === node.id) Object.assign(css, { position: 'sticky', top: 0, 'z-index': 5, 'background-color': 'var(--bg)', 'max-height': '60vh', overflow: 'hidden auto' });
       } else {
@@ -125,6 +132,21 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
       }
       if (look.border) css.border = outline(look);
       if (look.height) css['min-height'] = look.height === 'screen' ? '100vh' : '55vh';
+      if (device === 'phone') {
+        const header = headerParts(page, parent);
+        if (header?.enabled && header.row === node) {
+          const colors = colorsAt(page, node, device);
+          Object.assign(css, { display: 'grid', 'grid-template-columns': 'minmax(0, 1fr) auto', gap: '8px', 'align-items': 'center',
+            '--menu-ink': readable(parent.look.menuInk ?? colors['--fg'], colors['--bg']) });
+        }
+        const menu = menuFor(page, node);
+        if (menu) {
+          const fill = menu.section.look.menuFill;
+          if (fill) Object.assign(css, fillVars(page.theme, fill));
+          Object.assign(css, { 'grid-column': '1 / -1', 'grid-row': 2, display: 'flex', 'flex-flow': 'column nowrap',
+            'align-items': 'stretch', gap: '4px', 'background-color': 'var(--bg)', padding: '6px 12px', 'border-radius': 'var(--round)' });
+        }
+      }
       break;
     }
     case 'text': {
@@ -132,7 +154,7 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
       css['font-size'] = `calc(${textSizes[device][step]}px * var(--size))`;
       css['line-height'] = [1.5, 1.6, 1.5, 1.3, 1.18, 1.1, 1.04][step];
       if (!inRow && !look.size && (node.role === 'body' || node.role === 'small')) css['max-width'] = '66ch';
-      if (look.color) css.color = look.color === 'muted' ? 'var(--muted)' : 'var(--link)';
+      if (look.ink || look.color) css.color = elementInk(look, colorsAt(page, parent, device));
       // Галочки мають стояти рівним стовпчиком, тому посередині стоїть увесь перелік, а не кожен рядок.
       if (node.list === 'check' && align !== 'start') {
         css['text-align'] = 'left';
@@ -150,13 +172,27 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
       // Кути теми розраховані на великі фото, маленьке вони зробили б кружальцем.
       css['border-radius'] = circle ? '50%' : look.round ? corners[look.round] : small ? 'min(var(--round), 25%)' : 'var(--round)';
       if (look.border) css.border = outline(look);
-      if (icon && !look.plate && look.color) css.color = look.color === 'muted' ? 'var(--muted)' : 'var(--link)';
+      if (icon) {
+        if (look.plate && look.fill) css.background = look.fill;
+        css.color = elementInk(look, colorsAt(page, parent, device));
+      }
       break;
     }
     case 'button': {
+      const paint = buttonPaint(look, colorsAt(page, parent, device));
+      css.background = paint.opacity ? `color-mix(in srgb, ${paint.fill} ${paint.opacity}%, transparent)` : 'transparent';
+      css.color = paint.ink;
+      css.border = `${paint.border === 'thick' ? 2 : 1}px solid ${paint.border ? paint.edge : 'transparent'}`;
+      css['text-decoration'] = paint.underline ? `underline ${look.underlineColor ?? 'currentColor'}` : 'none';
       if (look.round) css['border-radius'] = corners[look.round];
+      if (look.textSize !== undefined) css['font-size'] = `calc(${textSizes[device][look.textSize]}px * var(--size))`;
+      if (look.pad !== undefined) css.padding = ['0', '6px 12px', '11px 24px', '16px 32px', '22px 44px'][look.pad];
       break;
     }
+    case 'line':
+      if (look.ink) css.background = look.ink;
+      if (look.border === 'thick') css.height = '2px';
+      break;
   }
   if (look.hidden) css.display = 'none';
   return css;

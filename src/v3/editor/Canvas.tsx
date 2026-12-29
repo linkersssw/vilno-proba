@@ -15,7 +15,7 @@ import { Icon } from './Icon';
 import { Overlay } from './Overlay';
 import { EditLabel, EditText } from './RichText';
 import { addSlides } from './Photos';
-import { add, get, note, onKey, pickAt, pickDeeper, select, set, useEditor } from './store';
+import { add, compact, get, note, onKey, pickAt, pickDeeper, select, set, useEditor } from './store';
 
 /** Порожнє фото саме пропонує себе заповнити. Повз кнопку його, як і все інше, просто вибирають. */
 const NoImage = ({ node }: { node: ImageNode }) => <label className="pick-photo"><Icon name="image" size={24} /><span>Вибрати фото</span><PhotoInput multiple onPick={sources => addSlides(node.id, sources)} /></label>;
@@ -86,6 +86,16 @@ export function Canvas() {
     // Закріплена шапка лежить поверх сторінки, тож вільне місце починається під нею.
     const { page, device } = get();
     const head = stuckId(page, device);
+    // Розгорнуте меню в закріпленій шапці може прокручуватися окремо від сторінки.
+    if (head && head === id) doc.getElementById(head)?.scrollTo(0, 0);
+    if (head && id !== head && isInside(page, id, head)) {
+      const header = doc.getElementById(head);
+      if (header && header.scrollHeight > header.clientHeight) {
+        const bounds = header.getBoundingClientRect();
+        header.scrollTop += Math.max(0, rect.bottom - bounds.bottom + 4) - Math.max(0, bounds.top - rect.top + 4);
+        return;
+      }
+    }
     const roof = head && id !== head && !isInside(page, id, head) ? doc.getElementById(head)?.getBoundingClientRect() : undefined;
     const cover = roof && roof.top <= 1 ? Math.max(0, roof.bottom) : 0;
     const free = view.innerHeight - cover;
@@ -102,9 +112,16 @@ export function Canvas() {
 
   const idAt = (target: EventTarget) => (target as Element).closest?.<HTMLElement>('[data-id]')?.dataset.id ?? null;
   function click(event: MouseEvent) {
+    const toggle = (event.target as Element).closest<HTMLElement>('.menu-toggle');
+    if (toggle) {
+      select(toggle.dataset.section!, 'canvas');
+      if (compact.matches) set({ panelOpen: false });
+      return;
+    }
     if ((event.target as Element).closest('.carousel button')) return;
     if ((event.target as Element).closest('a')) event.preventDefault();
-    select(pickAt(idAt(event.target)), 'canvas');
+    const id = pickAt(idAt(event.target));
+    select(id, (doc?.activeElement as HTMLElement)?.isContentEditable ? 'typing' : 'canvas');
   }
   function deeper(event: MouseEvent) {
     const id = idAt(event.target);
@@ -112,7 +129,14 @@ export function Canvas() {
   }
   /** Клацнули не в текст. Браузер поставив би курсор у найближчий, і Delete стирав би літери, а не вибране. */
   function leaveText(event: MouseEvent) {
-    if ((event.target as Element).closest('[contenteditable]')) return;
+    if ((event.target as Element).closest('[contenteditable]')) {
+      // Перший дотик відкриває налаштування, наступний ставить курсор у текст.
+      if (compact.matches && idAt(event.target) !== get().selected) {
+        event.preventDefault();
+        (doc?.activeElement as HTMLElement | null)?.blur();
+      }
+      return;
+    }
     event.preventDefault();
     (document.activeElement as HTMLElement | null)?.blur();
     doc!.defaultView!.focus();
@@ -120,7 +144,7 @@ export function Canvas() {
     doc!.getSelection()?.removeAllRanges();
   }
   function press(event: PointerEvent) {
-    if ((event.target as Element).closest('.carousel')) return;
+    if ((event.target as Element).closest('.carousel, .menu-toggle')) return;
     const id = pickAt(idAt(event.target));
     const node = id ? get().page.nodes[id] : undefined;
     if (!node || event.pointerType !== 'mouse' || (event.target as Element).closest('[contenteditable]')) return;
@@ -139,9 +163,9 @@ export function Canvas() {
           {doc && createPortal(
             <>
               <div onClick={click} onDoubleClick={deeper} onMouseDown={leaveText} onPointerDown={press} onPointerLeave={() => get().hover && set({ hover: null })}
-                onFocus={event => { if ((event.target as HTMLElement).isContentEditable) select(idAt(event.target), 'canvas'); }}
+                onFocus={event => { if ((event.target as HTMLElement).isContentEditable) select(idAt(event.target), 'typing'); }}
                 onPointerOver={event => { if (event.pointerType === 'touch') return; const id = pickAt(idAt(event.target)); if (id !== get().hover) set({ hover: id }); }}>
-                <PageView page={page} photo={photoUrl} edit={{ ...edit, slide }} />
+                <PageView page={page} photo={photoUrl} edit={{ ...edit, slide, selected }} />
               </div>
               <Overlay doc={doc} scale={scale} />
             </>, doc.body)}

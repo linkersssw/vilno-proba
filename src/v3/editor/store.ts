@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { elements, flowOf, lookOn, ROOT, type Kind, type Look, type Node, type Page, type Tree } from '../core/model';
+import { elements, flowOf, headerParts, lookOn, ROOT, type ElementKind, type Look, type Node, type Page, type Tree } from '../core/model';
 import * as ops from '../core/ops';
 import type { Place } from '../core/ops';
 import { samples } from '../core/samples';
@@ -130,12 +130,12 @@ export function closePanel() {
   document.querySelector<HTMLButtonElement>(`.rail [data-panel="${state.panel}"]`)?.focus({ preventScroll: true });
 }
 
-export function select(id: string | null, from: 'page' | 'panel' | 'canvas' = 'page') {
+export function select(id: string | null, from: 'page' | 'panel' | 'canvas' | 'typing' = 'page') {
   if (id === ROOT) id = null;
-  // На вузькому екрані дотик до сторінки звільняє місце під клавіатуру.
+  // На полотні відкриваємо властивості, у «Будові» лишаємося в дереві.
   const keep = from === 'panel' || (state.panelOpen && state.panel === 'tree');
   const panel = keep ? state.panel : id ? 'node' : state.panel === 'node' ? 'add' : state.panel;
-  const panelOpen = state.panelOpen && !(compact.matches && from === 'canvas');
+  const panelOpen = from === 'typing' ? !compact.matches : from === 'canvas' ? !!id : state.panelOpen;
   if (id === state.selected && panel === state.panel && panelOpen === state.panelOpen && !state.target && !state.menu && !state.hint) return;
   set({ selected: id, hover: null, target: null, hint: null, menu: false, panel, panelOpen, reveal: from === 'panel' && id ? { id } : null });
 }
@@ -180,9 +180,13 @@ export function add(tree: Tree, place: Place) {
   if (!done) return;
   if (tree.node.kind === 'text') focusNext = done.id;
   change(done.page, { select: done.id });
-  set({ target: null, menu: false, drop: null, panelOpen: state.panelOpen && !compact.matches, reveal: { id: done.id }, panel: state.panel === 'tree' ? 'tree' : tree.node.kind === 'box' ? 'add' : 'node' });
+  const kind = tree.node.kind;
+  const section = kind === 'box' && !headerParts(done.page, done.page.nodes[done.id]);
+  const panel = section ? 'add' : 'node';
+  const panelOpen = kind === 'text' || section ? state.panelOpen && !compact.matches : true;
+  set({ target: null, menu: false, drop: null, panelOpen, reveal: { id: done.id }, panel });
 }
-export const addKind = (kind: Kind, place = placeForNew(false)) => add(elements[kind].make(), place);
+export const addKind = (kind: ElementKind, place = placeForNew(false)) => add(elements[kind].make(), place);
 
 export function moveTo(id: string, place: Place) {
   change(ops.move(state.page, id, place), { select: id });

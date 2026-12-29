@@ -6,7 +6,7 @@ import { change, get } from './store';
 /** Значок стає на місце фото. Перший раз беремо колір акценту: так він помітний на будь-якій темі. */
 function pick(node: ImageNode, name: string) {
   const { page } = get();
-  const next = ops.setPhotos(page, node.id, [{ src: `icon:${name}`, alt: '', focus: [50, 50] }]);
+  const next = ops.setPhotos(page, node.id, [{ src: `icon:${name}`, alt: node.src.startsWith('icon:') ? node.alt : '', focus: [50, 50] }]);
   change(node.src.startsWith('icon:') || node.look.color ? next : ops.setLook(next, node.id, 'desktop', { color: 'accent' }));
 }
 

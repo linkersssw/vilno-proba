@@ -12,11 +12,11 @@ import { download, preview } from './publish';
 import { closePanel, compact, get, note, onKey, openSample, redo, select, set, showPanel, undo, useEditor, type Panel } from './store';
 import { TreePanel } from './TreePanel';
 
-const panels: Record<Panel, { name: string; icon: IconName; show: () => ReactNode }> = {
+const panels: Record<Panel, { name: string; icon: IconName; show: (selected: string | null) => ReactNode }> = {
   add: { name: 'Додати', icon: 'plus', show: () => <AddPanel /> },
   tree: { name: 'Будова', icon: 'tree', show: () => <TreePanel /> },
-  node: { name: 'Змінити', icon: 'tune', show: () => <NodePanel /> },
-  look: { name: 'Вигляд', icon: 'look', show: () => <LookPanel /> },
+  node: { name: 'Елемент', icon: 'tune', show: selected => <NodePanel key={selected} /> },
+  look: { name: 'Сторінка', icon: 'look', show: () => <LookPanel /> },
 };
 const failed = () => note('Не вдалося зібрати сторінку. Спробуйте ще раз.');
 
@@ -68,11 +68,11 @@ export function App() {
     addEventListener('drop', stop);
     return () => { removeEventListener('keydown', onKey); removeEventListener('dragover', stop); removeEventListener('drop', stop); };
   }, []);
-  // Перейшли до такого самого елемента — панель лишається на місці: зручно міняти одне й те саме в кількох.
+  // Після вибору показуємо заголовок і перші поля нового елемента.
   useEffect(() => {
     if (panel !== 'tree') box.current?.scrollTo(0, 0);
     if (!panelOpen) setLarge(false);
-  }, [panel, kind, panelOpen]);
+  }, [panel, kind, selected, panelOpen]);
   // Додали секцію — теж: можна одразу взяти наступну.
   useEffect(() => {
     const ready = wantsSection && box.current?.querySelector<HTMLElement>('#ready');
@@ -139,7 +139,7 @@ export function App() {
             <button type="button" className="expand" aria-label={large ? 'Зменшити панель' : 'Розгорнути панель'} onClick={() => setLarge(!large)}><Icon name="open" size={18} /></button>
             {tool('close', 'Закрити панель', closePanel)}
           </div>
-          <div className="panel-body" ref={box}>{panels[panel].show()}</div>
+          <div className="panel-body" ref={box}>{panels[panel].show(selected)}</div>
         </>}
       </aside>
       <Canvas />

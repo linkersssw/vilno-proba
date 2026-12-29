@@ -9,7 +9,7 @@ import { change, get, openSample, set, useEditor } from './store';
 const colors = { bg: 'Тло', tint: 'Відтінок', ink: 'Текст', accent: 'Акцент' } as const;
 const fontNames = Object.fromEntries(Object.entries(fonts).map(([key, font]) => [key, font.name]));
 
-/** Вигляд усієї сторінки. Елементи кольорів і шрифтів не знають, тому тут міняється все одразу. */
+/** Вигляд усієї сторінки. Власні кольори й шрифти елементів залишаються. */
 export function LookPanel() {
   const { page, sample, selected } = useEditor();
   const { theme } = page;
@@ -18,7 +18,7 @@ export function LookPanel() {
   const same = (other: Theme) => (Object.keys(other) as (keyof Theme)[]).every(key => key === 'space' || key === 'size' || other[key] === theme[key]);
 
   return <>
-    <p className="lead">Тема для всієї сторінки.{selected && <> <button type="button" className="link" onClick={() => set({ panel: 'node' })}>Змінити лише «{kindName(page, selected)}»</button></>}</p>
+    <p className="lead">Тема для всієї сторінки. Власні кольори й шрифти елементів збережуться.{selected && <> <button type="button" className="link" onClick={() => set({ panel: 'node' })}>Змінити лише «{kindName(page, selected)}»</button></>}</p>
     <div className="themes">
       {Object.entries(themes).map(([name, item]) => (
         <button type="button" key={name} aria-pressed={same(item)} onClick={() => give({ ...item, space: theme.space, size: theme.size })}>

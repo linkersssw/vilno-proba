@@ -19,7 +19,7 @@ const fact = (value: string, label: string) => box({ layout: 'column', gap: 0 },
 /** header — секцію завжди ставлять на початок сторінки. */
 export const sections: ReadonlyArray<{ name: string; header?: true; make: () => Tree }> = [
   { name: 'Порожня', make: () => section({}) },
-  { name: 'Шапка', header: true, make: () => section({ pad: 1, stick: true, divider: true }, box({ layout: 'row', align: 'between' }, box({ layout: 'row', gap: 1, keep: true }, image('icon:sparkles', { size: 's', color: 'accent' }), text('subheading', 'Назва')), box({ layout: 'row', gap: 2 }, button('Про нас', '', { button: 'link' }), button('Контакти', '', { button: 'link' })))) },
+  { name: 'Шапка', header: true, make: () => section({ pad: 1, stick: true, divider: true, menu: true }, box({ layout: 'row', align: 'between' }, box({ layout: 'row', gap: 1, keep: true }, image('icon:sparkles', { size: 's', color: 'accent' }), text('subheading', 'Назва')), box({ layout: 'row', gap: 2 }, button('Про нас', '', { button: 'link' }), button('Контакти', '', { button: 'link' })))) },
   { name: 'Перший екран', make: () => section({ tone: 'tint', pad: 4 }, box({ layout: 'grid', cols: [1, 1], gap: 4, valign: 'center' }, box({ layout: 'column' }, text('title', 'Скажіть головне'), text('body', 'Одне-два речення: що це й для кого.'), button('Головна дія')), image('', { ratio: 'landscape' }))) },
   { name: 'Обкладинка', make: () => section({ tone: 'dark', height: 'screen', align: 'center' }, text('title', 'Скажіть головне'), text('body', 'Одне-два речення: що це й для кого.'), button('Головна дія')) },
   { name: 'Текст', make: () => section({ width: 'narrow' }, text('heading', 'Заголовок'), text('body')) },

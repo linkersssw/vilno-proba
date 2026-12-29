@@ -33,10 +33,8 @@ a.image img { display: block; width: 100%; height: 100%; object-fit: inherit; }
 .icon[data-plate] { background: var(--soft); color: var(--on-soft); }
 .icon[data-plate] svg { width: 50%; height: 50%; }
 
-.button { display: inline-block; max-width: 100%; min-height: 46px; padding: 11px 24px; border: 1px solid var(--hot); border-radius: var(--pill); background: var(--hot); color: var(--on-hot); font: 600 calc(17px * var(--size))/1.35 var(--body); text-align: center; text-decoration: none; overflow-wrap: anywhere; }
-.button[data-button=outline] { background: none; color: var(--link); border-color: currentColor; }
-.button[data-button=link] { padding-inline: 0; border-color: transparent; background: none; color: var(--link); text-decoration: underline; text-underline-offset: .22em; }
-.button[data-button=soft] { background: var(--soft); color: var(--on-soft); border-color: var(--soft-line); }
+.button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; max-width: 100%; min-height: 46px; padding: 11px 24px; border-radius: var(--pill); font: 600 calc(17px * var(--size))/1.35 var(--body); text-align: center; text-underline-offset: .22em; overflow-wrap: anywhere; }
+.button[data-button=link] { padding: 0; }
 a.button:hover { filter: brightness(1.08); }
 :focus-visible { outline: 3px solid var(--hot); outline-offset: 3px; }
 
@@ -70,4 +68,12 @@ a.button:hover { filter: brightness(1.08); }
   .carousel button[data-step] { top: 50%; }
   .carousel .play { right: calc(50% - 22px); top: 50%; bottom: auto; translate: 0 -50%; }
   .carousel .dots, .carousel .counter { bottom: 3%; }
+}
+
+.menu-toggle { display: none; }
+@media (max-width: 640px) {
+  .menu-toggle { display: grid; grid-row: 1; grid-column: 2; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--menu-ink); cursor: pointer; }
+  .menu-toggle:hover, .menu-toggle[aria-expanded=true] { background: color-mix(in srgb, currentColor 9%, transparent); }
+  .menu-toggle[aria-expanded=false] + .box, .menu-toggle[aria-expanded=false] .cross, .menu-toggle[aria-expanded=true] .bars { display: none !important; }
+  .menu-toggle + .box > .button { flex: none !important; }
 }

@@ -3,7 +3,8 @@
  * не мінялася, збережене читалося, а текст на будь-якому тлі лишався видним. Запуск: npm test.
  */
 import * as ops from '../src/v3/core/ops';
-import { ROOT, hex, href, elements, box, button, image, iconOf, lookOn, smallWidth, text, type Look, type Page, type BoxNode, type Run } from '../src/v3/core/model';
+import { buttonPaint, colorsAt, menuFor } from '../src/v3/core/appearance';
+import { ROOT, headerParts, hex, href, elements, box, button, image, iconOf, lookOn, smallWidth, text, type Look, type Page, type BoxNode, type Run } from '../src/v3/core/model';
 import { samples } from '../src/v3/core/samples';
 import { sections } from '../src/v3/core/presets';
 import { pageCss, smallCols, stuckId } from '../src/v3/core/css';
@@ -112,6 +113,8 @@ const fb = samples.empty!.make();
   const choices: { [K in keyof Look]: Look[K][] } = {
     layout: ['column', 'row', 'grid'], cols: [[1], [1, 1], [2, 1, 1]], gap: [0, 1, 4], pad: [0, 2, 4], padTop: [0, 3], padBottom: [0, 1], padSide: [0, 2], above: [0, 1, 4], below: [2],
     align: ['start', 'center', 'end', 'between'], valign: ['start', 'center', 'end', 'stretch', 'baseline'], reverse: [true, false], keep: [true, false], tone: ['page', 'dark'], fill: ['#123456'],
+    ink: ['#ab34cd'], underlineColor: ['#010101'], edgeColor: ['#231065'], underline: [true, false], shadow: [true],
+    font: ['system', 'mono'], opacity: [0, 14, 70, 100], menu: [true, false], menuFill: ['#006633'], menuInk: ['#442211'],
     border: [true, false, 'thick'], stroke: ['ink', 'accent'], round: ['none', 's', 'm', 'l', 'full'], divider: [true], stick: [true, false], height: ['half', 'screen'],
     size: [25, 50, 75, 'fit', 'full', 's', 'm', 'l', 'xl'], ratio: ['square', 'wide'], button: ['outline', 'link', 'soft'], plate: [true], hidden: [true, false], color: ['muted', 'accent'],
   };
@@ -135,12 +138,52 @@ const fb = samples.empty!.make();
   /* Зіпсовані налаштування зникають, а решта сторінки лишається. */
   const p = ops.build('Зіпсоване', fb.theme, [box({}, text('body', 'Є'), image('icon:star'))]);
   const id = Object.values(p.nodes).find(node => node.kind === 'text')!.id;
-  const evil = { size: '1%}body{display:none', round: '9px', pad: 9, padTop: '1', cols: ['1fr}x{'], stroke: 'red', above: -4, border: 'x', constructor: 1, gap: 2 };
+  const evil = { ink: 'x', edgeColor: '1px', menuInk: 'z', underlineColor: 'red', font: 'unknown', opacity: 115, menu: 'yes', size: '1%}body{display:none', round: '9px', pad: 9, padTop: '1', cols: ['1fr}x{'], stroke: 'red', above: -4, border: 'x', constructor: 1, gap: 2 };
   const fixed = ops.repair(JSON.parse(JSON.stringify({ ...p, nodes: { ...p.nodes, [id]: { ...p.nodes[id], look: evil, phone: { ...evil, size: null, pad: null }, list: 'zzz' } } })), fb);
   const node = fixed.nodes[id]!;
   ok(JSON.stringify(node.look) === '{"gap":2}' && JSON.stringify(node.phone) === '{"size":null,"gap":2}' && node.kind === 'text' && !node.list, 'зіпсовані налаштування ' + JSON.stringify(node));
   ok(!pageCss(fixed).includes('body{'), 'чужий css у налаштуваннях');
   ok(!iconOf({ src: 'icon:toString' }) && !iconOf({ src: 'icon:zzz' }) && iconOf({ src: 'icon:star' }), 'значок лише з набору');
+}
+{
+  const icon = elements.icon.make().node;
+  ok(icon.kind === 'image' && iconOf(icon), 'значок додається без фото');
+  const custom: Look = {
+    fill: '#124387', ink: '#ffffff', opacity: 71, underline: true, underlineColor: '#eeaa55',
+    edgeColor: '#fccdaa', border: 'thick', shadow: true, font: 'mono', pad: 3,
+  };
+  const p = ops.build('Кнопка', fb.theme, [box({ tone: 'dark' }, button('Текст', '#top', custom))]);
+  const id = Object.values(p.nodes).find(n => n.kind === 'button')!.id;
+  const saved = ops.repair(JSON.parse(JSON.stringify(p)), fb);
+  const css = pageCss(saved);
+  const rules = (css: string) => css.split('\n').filter(rule => rule.startsWith(`#${id}{`)).join('\n');
+  ok(rules(css) === rules(pageCss(p)) && css.includes('underline #eeaa55') && css.includes('2px solid #fccdaa') && css.includes('#124387 71%'), 'власний вигляд кнопки зберігається');
+  const colors = colorsAt(p, ops.parentOf(p, id), 'phone');
+  ok(buttonPaint({ button: 'soft' }, colors).bg === colors['--soft'], 'м’яка кнопка зберігає відтінок');
+  const link = buttonPaint({ button: 'link', underline: false }, colors);
+  ok(link.opacity === 0 && !link.underline && !link.border, 'кнопка без тла й підкреслення');
+  for (const opacity of [0, 1, 14, 50, 75, 100]) {
+    const paint = buttonPaint({ ...custom, opacity }, colors);
+    ok(contrast(paint.ink, paint.bg) >= 4.5, 'контраст напису за різної прозорості');
+  }
+}
+{
+  const example = sections.find(s => s.header)!.make();
+  const p = ops.build('Шапка', fb.theme, [example]);
+  const id = (p.nodes[ROOT] as BoxNode).children[0]!;
+  const header = headerParts(p, p.nodes[id])!;
+  ok(header.enabled && menuFor(p, header.nav)?.section.id === id, 'готове меню на телефоні');
+  const previous = ops.setLook(p, id, 'desktop', { menu: undefined });
+  ok(headerParts(previous, previous.nodes[id])?.enabled, 'меню раніше збереженої шапки');
+  const off = ops.setLook(p, id, 'desktop', { menu: false });
+  ok(!menuFor(off, header.nav) && !pageCss(off).includes('--menu-ink'), 'меню можна не згортати');
+  const styled = ops.setLook(p, id, 'desktop', { menuFill: '#678901', menuInk: '#236745' });
+  const ready = ops.repair(JSON.parse(JSON.stringify(styled)), fb);
+  const nav = headerParts(ready, ready.nodes[id])!.nav;
+  ok(colorsAt(ready, nav, 'phone')['--bg'] === '#678901' && colorsAt(ready, nav, 'desktop')['--bg'] === fb.theme.bg, 'кольорове меню лише на телефоні');
+  ok(pageCss(ready).includes('--menu-ink:#236745'), 'власний колір значка меню');
+  const hidden = ops.setLook(p, header.nav.id, 'phone', { hidden: true });
+  ok(!headerParts(hidden, hidden.nodes[id])?.enabled, 'немає порожньої кнопки для прихованого меню');
 }
 {
   /* Шапка: закріплена одна, перша видима й невисока. */

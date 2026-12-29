@@ -1,4 +1,4 @@
-import type { FontKey, Theme } from './model';
+import type { FontKey, Theme, Tone } from './model';
 
 export const fonts: Record<FontKey, { name: string; css: string }> = {
   fixel: { name: 'Fixel', css: '"Fixel Text", system-ui, sans-serif' },
@@ -32,7 +32,7 @@ export function contrast(a: string, b: string) {
   const [low, high] = [light(a), light(b)].sort((x, y) => x - y);
   return (high! + .05) / (low! + .05);
 }
-const mix = (a: string, b: string, share: number) => {
+export const mix = (a: string, b: string, share: number) => {
   const [from, to] = [rgb(a), rgb(b)];
   return '#' + from.map((part, i) => Math.round(part + (to[i]! - part) * share).toString(16).padStart(2, '0')).join('');
 };
@@ -61,12 +61,25 @@ export function fillVars(t: Theme, fill: string) {
   return tone(fill, ink, contrast(t.accent, fill) >= 3 ? t.accent : ink);
 }
 
-export function themeCss(t: Theme): string {
-  const css = (...colors: Parameters<typeof tone>) => Object.entries(tone(...colors)).map(([key, value]) => `${key}:${value};`).join('');
+const palettes = new WeakMap<Theme, Record<Tone, ReturnType<typeof tone>>>();
+/** І панель, і готовий сайт мають бачити той самий колір під написом. */
+export function palette(t: Theme) {
+  const known = palettes.get(t);
+  if (known) return known;
   const onAccent = best(t.accent, t.bg, t.ink, '#ffffff');
-  return `.site{${css(t.bg, t.ink, t.accent)}`
+  const colors = {
+    page: tone(t.bg, t.ink, t.accent), tint: tone(t.tint, t.ink, t.accent),
+    accent: tone(t.accent, onAccent, onAccent), dark: tone(t.ink, t.bg, t.bg),
+  };
+  palettes.set(t, colors);
+  return colors;
+}
+
+export function themeCss(t: Theme): string {
+  const css = (name: Tone) => Object.entries(palette(t)[name]).map(([key, value]) => `${key}:${value};`).join('');
+  return `.site{${css('page')}`
     + `--heading:${t.heading === 'fixel' ? '"Fixel Display", ' : ''}${fonts[t.heading].css};--body:${fonts[t.body].css};--weight:${t.bold ? 700 : 400};`
     + `--round:${[0, 6, 14, 28][t.round]}px;--pill:${[0, 6, 14, 999][t.round]}px;--space:${[.75, 1, 1.3][t.space]};--size:${[.92, 1, 1.12][t.size]}}\n`
-    + `[data-tone=page]{${css(t.bg, t.ink, t.accent)}}\n[data-tone=tint]{${css(t.tint, t.ink, t.accent)}}\n`
-    + `[data-tone=accent]{${css(t.accent, onAccent, onAccent)}}\n[data-tone=dark]{${css(t.ink, t.bg, t.bg)}}\n`;
+    + `[data-tone=page]{${css('page')}}\n[data-tone=tint]{${css('tint')}}\n`
+    + `[data-tone=accent]{${css('accent')}}\n[data-tone=dark]{${css('dark')}}\n`;
 }

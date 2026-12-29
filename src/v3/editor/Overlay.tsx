@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { isGrid, smallCols } from '../core/css';
-import { elements, flowOf, kindName, ROOT, type BoxNode, type Kind, type Page } from '../core/model';
+import { elements, flowOf, kindName, ROOT, type BoxNode, type ElementKind, type Page } from '../core/model';
 import { besideChild, parentOf, pathTo, resizeCols, type Place } from '../core/ops';
 import { markFor, startDrag, type Rect } from './drag';
 import { Icon } from './Icon';
@@ -35,7 +35,8 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
     const move = (event: globalThis.PointerEvent) => { if (event.movementX || event.movementY) setTyping(false); };
     const watch = new view.ResizeObserver(again);
     watch.observe(doc.body);
-    view.addEventListener('scroll', again, { passive: true });
+    doc.querySelectorAll('.menu-toggle').forEach(toggle => watch.observe(toggle.parentElement!));
+    view.addEventListener('scroll', again, { passive: true, capture: true });
     view.addEventListener('resize', again);
     doc.addEventListener('load', again, true);
     doc.addEventListener('input', write);
@@ -43,13 +44,13 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
     doc.fonts.ready.then(again);
     return () => {
       watch.disconnect();
-      view.removeEventListener('scroll', again);
+      view.removeEventListener('scroll', again, true);
       view.removeEventListener('resize', again);
       doc.removeEventListener('load', again, true);
       doc.removeEventListener('input', write);
       doc.removeEventListener('pointermove', move);
     };
-  }, [doc, view]);
+  }, [doc, view, page.nodes[ROOT]]);
   useEffect(() => setTyping(false), [selected]);
   // Меню «+» закривається, щойно взялися за щось інше: натиснули будь-де повз нього або почали писати.
   useEffect(() => {
@@ -74,6 +75,11 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
   const at = (rect: Rect): CSSProperties => ({ left: rect.left, top: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top });
   // zoom збільшує й відступи, тому місце ділимо назад.
   const spot = (x: number, y: number): CSSProperties => ({ left: x * scale, top: y * scale, zoom: ui });
+  // Виносимо виділення за межі кнопки й лінії, щоб бачити справжню рамку та її колір.
+  const selection = (rect: Rect) => {
+    if (!node || node.kind === 'text' || (node.kind === 'box' && !node.look.border)) return at(rect);
+    return at({ left: Math.max(0, rect.left - 4), right: Math.min(marks.view.width, rect.right + 4), top: Math.max(0, rect.top - 4), bottom: rect.bottom + 4 });
+  };
   const isOpen = (place: Place) => menu && JSON.stringify(target) === JSON.stringify(place);
   const topId = selected ? pathTo(page, selected)[0] : undefined;
   const sections = (page.nodes[ROOT] as BoxNode).children;
@@ -100,7 +106,7 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
         // Текст, фото й кнопку видно й так. Назва потрібна групі: інакше не зрозуміло, що саме вибереться.
         <div className="outline" data-soft="" style={at(marks.hover)}>{page.nodes[hover!]?.kind === 'box' && <span style={{ zoom: ui }}>{kindName(page, hover!)}</span>}</div>
       )}
-      {marks.selected && (!dragging || lifted) && <div className="outline" style={at(marks.selected)} />}
+      {marks.selected && (!dragging || lifted) && <div className="outline" style={selection(marks.selected)} />}
       {marks.drop && line && !menu && <div className="dropbar" data-area={'parent' in line && marks.drop.bottom - marks.drop.top > 8 && marks.drop.right - marks.drop.left > 8 ? '' : undefined} style={at(marks.drop)} />}
       {!dragging && !sections.length && (
         <div className="blank" style={{ ...spot(0, marks.view.height * .3), width: marks.view.width * scale }}>
@@ -227,13 +233,13 @@ function Gutter({ grid, edge, x, rect, doc }: Marks['gutters'][number] & { doc: 
 
 function Menu({ place, rect, marks, scale }: { place: Place; rect: Rect; marks: Marks; scale: number }) {
   const ui = 1 / scale;
-  const [width, height] = [210 * ui, 220 * ui];
+  const [width, height] = [210 * ui, 280 * ui];
   const below = (rect.top + rect.bottom) / 2 + 22 * ui;
   const top = below + height > marks.scroll + marks.view.height ? Math.max(marks.scroll + 6, (rect.top + rect.bottom) / 2 - height - 22 * ui) : below;
   const left = Math.max(6, Math.min((rect.left + rect.right) / 2 - width / 2, marks.view.width - width - 6));
   return (
     <div className="menu" role="menu" aria-label="Що додати" style={{ left: left * scale, top: top * scale, zoom: ui }}>
-      {(Object.keys(elements) as Kind[]).map(kind => <button type="button" role="menuitem" key={kind} onClick={() => addKind(kind, place)}><Icon name={kind} size={20} />{elements[kind].name}</button>)}
+      {(Object.keys(elements) as ElementKind[]).map(kind => <button type="button" role="menuitem" key={kind} onClick={() => addKind(kind, place)}><Icon name={kind} size={20} />{elements[kind].name}</button>)}
     </div>
   );
 }

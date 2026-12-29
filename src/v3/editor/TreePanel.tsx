@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { lookOn, ROOT, titleOf, type BoxNode } from '../core/model';
+import { iconOf, lookOn, ROOT, titleOf, type BoxNode } from '../core/model';
 import { besideChild, isInside, isTop, pathTo, type Place } from '../core/ops';
 import { Icon } from './Icon';
 import { get, hide, moveTo, select, set, useEditor } from './store';
@@ -77,7 +77,7 @@ export function TreePanel() {
         <div className="row" data-row={id} data-top={depth === 0 || undefined} data-on={id === selected || undefined} data-off={hidden || undefined} data-drop={drop?.id === id ? drop.where : undefined}
           style={{ paddingLeft: Math.min(depth * 14, 98) }} onPointerDown={event => grab(event, id)} onPointerEnter={() => set({ hover: id })} onPointerLeave={() => set({ hover: null })}>
           {inner ? <button type="button" className="twist" aria-expanded={open} aria-label={open ? 'Згорнути' : 'Розгорнути'} onClick={() => turn([id])}><Icon name="open" size={14} /></button> : <span className="twist" />}
-          <button type="button" className="row-name" aria-current={id === selected || undefined} onClick={() => select(id, 'panel')} onDoubleClick={() => set({ panel: 'node' })}><Icon name={node.kind} size={16} /><span>{titleOf(page, id)}</span></button>
+          <button type="button" className="row-name" aria-current={id === selected || undefined} onClick={() => select(id, 'panel')} onDoubleClick={() => set({ panel: 'node' })}><Icon name={node.kind === 'image' && iconOf(node) ? 'icon' : node.kind} size={16} /><span>{titleOf(page, id)}</span></button>
           <button type="button" className="row-tool" aria-label="Налаштувати" title="Налаштувати" onClick={() => { select(id, 'panel'); set({ panel: 'node' }); }}><Icon name="tune" size={16} /></button>
           <button type="button" className="row-tool" data-eye="" aria-label={hidden ? 'Показати' : 'Сховати'} title={hidden ? 'Показати' : `Сховати${device === 'phone' ? ' на телефоні' : ''}`}
             onClick={() => hide(id, !hidden)}><Icon name={hidden ? 'hidden' : 'eye'} size={16} /></button>

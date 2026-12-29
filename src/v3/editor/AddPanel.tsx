@@ -1,5 +1,5 @@
 import type { PointerEvent } from 'react';
-import { elements, ROOT, titleOf, type Kind, type Tree } from '../core/model';
+import { elements, ROOT, titleOf, type ElementKind, type Tree } from '../core/model';
 import { sections } from '../core/presets';
 import { startDrag } from './drag';
 import { Icon } from './Icon';
@@ -26,7 +26,7 @@ export function AddPanel() {
   return <>
     <p className="lead destination"><Icon name="down" size={17} />{target ? <>На місце жовтої риски <button type="button" className="link" onClick={() => set({ target: null })}>Скасувати</button></> : <span title={destination}>{destination}</span>}</p>
     <div className="items is-basic">
-      {(Object.keys(elements) as Kind[]).map(kind => (
+      {(Object.keys(elements) as ElementKind[]).map(kind => (
         <button type="button" key={kind} title={elements[kind].hint} {...show(false)} onPointerDown={event => grab(event, elements[kind].make(), false)} onClick={() => addKind(kind)}>
           <Icon name={kind} size={32} />{elements[kind].name}
         </button>

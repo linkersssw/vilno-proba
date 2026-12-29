@@ -50,7 +50,7 @@ export const samples: Record<string, { name: string; make: () => Page }> = {
   product: {
     name: 'Складна',
     make: () => build('Кошик', themes.Смерека!, [
-      section({ pad: 1 }, box({ layout: 'row', align: 'between' }, text('subheading', 'Кошик'),
+      section({ pad: 1, menu: true }, box({ layout: 'row', align: 'between' }, text('subheading', 'Кошик'),
         box({ layout: 'row', gap: 2 }, link('Як це працює', '#how'), link('Ціни', '#price'), link('Питання', '#ask')))),
       section({ tone: 'accent', pad: 4 },
         box({ layout: 'grid', cols: [1, 1], gap: 4, valign: 'center' },
@@ -89,7 +89,7 @@ export const samples: Record<string, { name: string; make: () => Page }> = {
   course: {
     name: 'Курс',
     make: () => build('Майстерня «Жарина»', { ...themes.Графіт!, bg: '#0d0d0f', tint: '#161618', ink: '#f6f3ef', accent: '#e97b35', bold: true, round: 2 }, [
-      section({ pad: 1, stick: true, divider: true },
+      section({ pad: 1, stick: true, divider: true, menu: true },
         box({ layout: 'row', align: 'between' }, logo('zap', 'Жарина'),
           box({ layout: 'row', gap: 2 }, link('Програма', '#plan'), link('Ціни', '#cost')))),
       section({ pad: 4 },

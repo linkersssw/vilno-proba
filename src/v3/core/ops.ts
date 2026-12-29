@@ -1,4 +1,5 @@
-import { flowOf, hex, lookOn, naturalOnPhone, newId, ROOT, smallWidth, type Slide, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
+import { fonts } from './theme';
+import { flowOf, hex, lookOn, naturalOnPhone, newId, ROOT, smallWidth, type FontKey, type Slide, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
 
 /* Дії над деревом. Кожна бере сторінку й повертає нову, стару не міняє: на цьому тримається «Скасувати». */
 
@@ -268,18 +269,21 @@ const kinds = new Set(['box', 'text', 'image', 'button', 'line']);
 
 const steps = [0, 1, 2, 3, 4];
 const flags = [true, false];
-const allowed: { [K in Exclude<keyof Look, 'cols' | 'fill'>]-?: readonly Look[K][] } = {
+const colors = ['fill', 'ink', 'edgeColor', 'underlineColor', 'menuFill', 'menuInk'] as const;
+const allowed: { [K in Exclude<keyof Look, 'cols' | 'opacity' | typeof colors[number]>]-?: readonly Look[K][] } = {
   layout: ['column', 'row', 'grid'], gap: steps as Look['gap'][], pad: steps as Look['pad'][], padTop: steps as Look['pad'][], padBottom: steps as Look['pad'][], padSide: steps as Look['pad'][],
   above: steps as Look['pad'][], below: steps as Look['pad'][], align: ['start', 'center', 'end', 'between'], valign: ['start', 'center', 'end', 'stretch', 'baseline'],
   reverse: flags, keep: flags, tone: ['page', 'tint', 'accent', 'dark'], border: [true, false, 'thick'], stroke: ['ink', 'accent'], round: ['none', 's', 'm', 'l', 'full'], divider: flags, stick: flags,
   width: ['narrow', 'normal', 'wide', 'full'], height: ['half', 'screen'], size: [25, 50, 75, 'fit', 'full', 's', 'm', 'l', 'xl'], textSize: [0, 1, 2, 3, 4, 5, 6], color: ['muted', 'accent'],
+  underline: flags, shadow: flags, menu: flags, font: Object.keys(fonts) as FontKey[],
   ratio: ['square', 'wide', 'landscape', 'portrait'], button: ['outline', 'link', 'soft'], plate: flags, hidden: flags,
 };
 /** Лишає лише знайомі властивості зі знайомими значеннями: решта або нічого не робить, або зламала б стилі. */
 function clean<T extends object>(raw: T | undefined, phone = false): T {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
-    if (key === 'fill') { if (hex(value)) out.fill = hex(value); }
+    if ((colors as readonly string[]).includes(key)) { if (hex(value)) out[key] = hex(value); }
+    else if (key === 'opacity') { if (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100) out.opacity = value; }
     else if (key === 'cols') { if (Array.isArray(value) && value.length && value.length <= MAX_COLS && value.every(col => Number.isFinite(col) && col > 0)) out.cols = value; }
     else if (phone && value === null) { if ((naturalOnPhone as readonly string[]).includes(key)) out[key] = null; }
     else if (Object.hasOwn(allowed, key) && (allowed[key as keyof typeof allowed] as readonly unknown[]).includes(value)) out[key] = value;

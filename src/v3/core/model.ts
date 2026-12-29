@@ -37,6 +37,19 @@ export interface Look {
   tone?: Tone;
   /** Власний колір тла, #rrggbb. Якщо він є, tone не діє. */
   fill?: string;
+  /** Власні кольори. Без них елемент підлаштовується під тему й найближче тло. */
+  ink?: string;
+  edgeColor?: string;
+  underlineColor?: string;
+  underline?: boolean;
+  /** Непрозорість лише тла кнопки у відсотках. */
+  opacity?: number;
+  font?: FontKey;
+  shadow?: boolean;
+  /** Меню шапки на вузькому екрані. */
+  menu?: boolean;
+  menuFill?: string;
+  menuInk?: string;
   border?: boolean | 'thick';
   stroke?: 'ink' | 'accent';
   /** Немає — кути беруться з теми. */
@@ -122,9 +135,12 @@ export const image = (src = '', look: Look = {}): Tree => ({ node: { kind: 'imag
 export const button = (label = '', link = '', look: Look = {}): Tree => ({ node: { kind: 'button', label, link, look }, children: [] });
 export const line = (): Tree => ({ node: { kind: 'line', look: {} }, children: [] });
 
-export const elements: Record<Kind, { name: string; hint: string; make: () => Tree }> = {
+/** Значок можна додати окремо, а зберігається він як звичайне зображення. */
+export type ElementKind = Kind | 'icon';
+export const elements: Record<ElementKind, { name: string; hint: string; make: () => Tree }> = {
   text: { name: 'Текст', hint: 'Заголовок, абзац, перелік', make: () => text('body') },
   image: { name: 'Фото', hint: 'Будь-яка картинка', make: () => image() },
+  icon: { name: 'Значок', hint: 'Вибрати значок з бібліотеки', make: () => image('icon:star', { color: 'accent' }) },
   button: { name: 'Кнопка', hint: 'Веде куди скажете', make: () => button('Кнопка') },
   line: { name: 'Лінія', hint: 'Відділити одне від одного', make: line },
   box: { name: 'Група', hint: 'Тримає кілька елементів разом', make: () => box({ layout: 'column' }) },
@@ -144,14 +160,33 @@ export const plain = (runs: Run[]) => runs.map(run => run.text).join('');
 const elementName = (node: Exclude<Node, BoxNode>) => (node.kind === 'image' && iconOf(node) ? 'Значок' : elements[node.kind].name);
 const groupNames: Record<Layout, string> = { column: 'Група', row: 'Рядок', grid: 'Сітка' };
 
+function isSection(page: Page, id: string) {
+  const root = page.nodes[ROOT];
+  return root?.kind === 'box' && root.children.includes(id);
+}
+
+/** У старих шапках ще немає позначки меню. Впізнаємо рядок «назва + група посилань». */
+export function headerParts(page: Page, section: Node | undefined) {
+  if (section?.kind !== 'box' || !isSection(page, section.id)) return;
+  const row = page.nodes[section.children[0]!];
+  if (row?.kind !== 'box' || row.children.length !== 2) return;
+  const nav = page.nodes[row.children[1]!];
+  if (nav?.kind !== 'box') return;
+  if (section.look.menu === undefined && !(row.look.layout === 'row' && row.look.align === 'between'
+    && nav.children.length && nav.look.layout === 'row' && (section.look.stick || section.look.pad === 1)
+    && nav.children.every(id => page.nodes[id]?.kind === 'button'))) return;
+  const enabled = section.look.menu !== false && !lookOn(nav, 'phone').hidden
+    && nav.children.some(id => !lookOn(page.nodes[id]!, 'phone').hidden);
+  return { section, row, nav, enabled };
+}
+
 /** Як назвати елемент у переліку: своя назва, інакше перші слова. Групи всередині секції — за розкладкою: слова в них ті самі. */
 export function titleOf(page: Page, id: string): string {
   const node = page.nodes[id];
   if (!node) return '';
   if (node.name) return node.name;
-  const root = page.nodes[ROOT];
-  const top = root?.kind === 'box' && root.children.includes(id);
-  if (node.kind === 'box' && !top) return groupNames[node.look.layout ?? 'column'];
+  if (headerParts(page, node)) return 'Шапка';
+  if (node.kind === 'box' && !isSection(page, id)) return groupNames[node.look.layout ?? 'column'];
   const words = wordsOf(page, node);
   if (words) return words.length > 40 ? words.slice(0, 40).trimEnd() + '…' : words;
   return node.kind === 'box' ? 'Секція' : elementName(node);
@@ -161,8 +196,7 @@ export function kindName(page: Page, id: string): string {
   const node = page.nodes[id];
   if (!node) return '';
   if (node.kind !== 'box') return elementName(node);
-  const root = page.nodes[ROOT];
-  return node.name || (root?.kind === 'box' && root.children.includes(id) ? 'Секція' : groupNames[node.look.layout ?? 'column']);
+  return node.name || (headerParts(page, node) ? 'Шапка' : isSection(page, id) ? 'Секція' : groupNames[node.look.layout ?? 'column']);
 }
 function wordsOf(page: Page, node: Node): string {
   if (node.kind === 'text') return plain(node.runs).replace(/\s+/g, ' ').trim();
