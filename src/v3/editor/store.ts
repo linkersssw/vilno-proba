@@ -242,7 +242,7 @@ export function ungroup() {
 export const patch = (id: string, value: object, tag?: string) => change(ops.patch(state.page, id, value), { tag: tag && `${id}-${tag}` });
 
 /** Ці властивості на телефоні можуть бути іншими. Решта спільна для обох екранів. */
-const perDevice = new Set<keyof Look>(['layout', 'cols', 'gap', 'pad', 'align', 'valign', 'reverse', 'height', 'size', 'textSize', 'ratio', 'hidden']);
+const perDevice = new Set<keyof Look>(['layout', 'cols', 'gap', 'pad', 'padTop', 'padBottom', 'padSide', 'above', 'below', 'keep', 'stick', 'align', 'valign', 'reverse', 'height', 'size', 'textSize', 'ratio', 'hidden']);
 export function setLook(id: string, value: Look, tag?: string) {
   const split = (phone: boolean) => Object.fromEntries(Object.entries(value).filter(([key]) => phone === (state.device === 'phone' && perDevice.has(key as keyof Look)))) as Look;
   let page = state.page;

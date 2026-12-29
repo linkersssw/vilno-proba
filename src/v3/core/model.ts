@@ -1,13 +1,19 @@
+import { icons } from './icons';
+
 /**
  * Сторінка — це дерево з п’яти простих елементів. Усе складніше (картка, прайс, відгук, меню)
  * збирають із них групами, тому нового виду елемента для цього не треба.
  */
 export type Layout = 'column' | 'row' | 'grid';
 export type Align = 'start' | 'center' | 'end' | 'between';
-export type VAlign = 'start' | 'center' | 'end' | 'stretch';
+export type VAlign = 'start' | 'center' | 'end' | 'stretch' | 'baseline';
 export type Tone = 'page' | 'tint' | 'accent' | 'dark';
 /** Кроки шкали, а не пікселі: скільки це насправді, вирішує тема й ширина екрана. */
 export type Step = 0 | 1 | 2 | 3 | 4;
+export type Corner = 'none' | 's' | 'm' | 'l' | 'full';
+
+export type Small = 's' | 'm' | 'l' | 'xl';
+export const smallSizes: Record<Small, number> = { s: 32, m: 56, l: 96, xl: 160 };
 
 /** Вигляд. Усе необов’язкове: чого немає, те вирішує система. */
 export interface Look {
@@ -16,23 +22,40 @@ export interface Look {
   cols?: number[];
   gap?: Step;
   pad?: Step;
+  /** Відступ з окремого боку. Немає — діє pad. */
+  padTop?: Step;
+  padBottom?: Step;
+  padSide?: Step;
+  /** Додаткове місце над і під елементом, крім відстані в групі. Лише додає, тому сусіди не налізуть один на одного. */
+  above?: Step;
+  below?: Step;
   align?: Align;
   valign?: VAlign;
   reverse?: boolean;
+  /** Рядок не переносить те, що не вмістилося, а стискає. */
+  keep?: boolean;
   tone?: Tone;
   /** Власний колір тла, #rrggbb. Якщо він є, tone не діє. */
   fill?: string;
-  border?: boolean;
-  round?: 'none' | 'full';
+  border?: boolean | 'thick';
+  stroke?: 'ink' | 'accent';
+  /** Немає — кути беруться з теми. */
+  round?: Corner;
+  /** Лінія під секцією. */
+  divider?: boolean;
+  /** Секція лишається вгорі екрана, поки сторінку гортають. */
+  stick?: boolean;
   /** Ширина вмісту секції. */
   width?: 'narrow' | 'normal' | 'wide' | 'full';
   height?: 'half' | 'screen';
-  /** Скільки місця займає елемент: чверть, половина, три чверті. */
-  size?: 25 | 50 | 75;
+  /** Ширина: частка місця, за вмістом чи вся. Літерами — маленькі фото, які не ростуть разом з екраном. */
+  size?: 25 | 50 | 75 | 'fit' | 'full' | Small;
   textSize?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
   color?: 'muted' | 'accent';
   ratio?: 'square' | 'wide' | 'landscape' | 'portrait';
-  button?: 'outline' | 'link';
+  button?: 'outline' | 'link' | 'soft';
+  /** Значок на кольоровій плашці. */
+  plate?: boolean;
   hidden?: boolean;
 }
 
@@ -41,6 +64,7 @@ export type Role = 'title' | 'heading' | 'subheading' | 'body' | 'small';
 
 /** null зберігає вибір «Уся», «За вмістом» чи «Своя». Відсутній ключ успадковує значення комп’ютера. */
 export const naturalOnPhone = ['size', 'height', 'ratio'] as const;
+export const padSides = ['padTop', 'padBottom', 'padSide'] as const;
 type Natural = typeof naturalOnPhone[number];
 type PhoneLook = Omit<Look, Natural> & { [K in Natural]?: Look[K] | null };
 
@@ -53,7 +77,7 @@ interface Base {
   phone?: PhoneLook;
 }
 export interface BoxNode extends Base { kind: 'box'; children: string[]; photo?: string }
-export interface TextNode extends Base { kind: 'text'; role: Role; list?: 'bullet' | 'number'; runs: Run[] }
+export interface TextNode extends Base { kind: 'text'; role: Role; list?: 'bullet' | 'number' | 'check'; runs: Run[] }
 export interface Slide { src: string; alt: string; focus: [number, number] }
 export interface ImageNode extends Base, Slide {
   kind: 'image';
@@ -66,6 +90,8 @@ export interface ImageNode extends Base, Slide {
   arrows?: boolean;
 }
 export const photosOf = ({ src, alt, focus, slides }: ImageNode): Slide[] => [{ src, alt, focus }, ...slides ?? []];
+/** Значок — це фото, намальоване кольором теми: «icon:назва» замість номера фото. */
+export const iconOf = (node: Pick<ImageNode, 'src'>) => (node.src.startsWith('icon:') && Object.hasOwn(icons, node.src.slice(5)) ? icons[node.src.slice(5)] : undefined);
 export interface ButtonNode extends Base { kind: 'button'; label: string; link: string }
 export interface LineNode extends Base { kind: 'line' }
 export type Node = BoxNode | TextNode | ImageNode | ButtonNode | LineNode;
@@ -115,6 +141,7 @@ export function hex(raw: unknown): string | undefined {
 
 export const plain = (runs: Run[]) => runs.map(run => run.text).join('');
 
+const elementName = (node: Exclude<Node, BoxNode>) => (node.kind === 'image' && iconOf(node) ? 'Значок' : elements[node.kind].name);
 const groupNames: Record<Layout, string> = { column: 'Група', row: 'Рядок', grid: 'Сітка' };
 
 /** Як назвати елемент у переліку: своя назва, інакше перші слова. Групи всередині секції — за розкладкою: слова в них ті самі. */
@@ -127,13 +154,13 @@ export function titleOf(page: Page, id: string): string {
   if (node.kind === 'box' && !top) return groupNames[node.look.layout ?? 'column'];
   const words = wordsOf(page, node);
   if (words) return words.length > 40 ? words.slice(0, 40).trimEnd() + '…' : words;
-  return node.kind === 'box' ? 'Секція' : elements[node.kind].name;
+  return node.kind === 'box' ? 'Секція' : elementName(node);
 }
 /** Що це таке, одним словом: «Секція», «Сітка», «Текст». Власна назва групи важливіша. */
 export function kindName(page: Page, id: string): string {
   const node = page.nodes[id];
   if (!node) return '';
-  if (node.kind !== 'box') return elements[node.kind].name;
+  if (node.kind !== 'box') return elementName(node);
   const root = page.nodes[ROOT];
   return node.name || (root?.kind === 'box' && root.children.includes(id) ? 'Секція' : groupNames[node.look.layout ?? 'column']);
 }
@@ -155,7 +182,17 @@ export function lookOn(node: Node, device: 'desktop' | 'phone'): Look {
   if (device === 'desktop') return node.look;
   const look = { ...node.look, ...(node.look.layout === 'grid' ? { cols: [1] } : {}), ...node.phone };
   for (const key of naturalOnPhone) if (look[key] === null) delete look[key];
+  // Спільний відступ, змінений на телефоні, важливіший за окремі боки з комп’ютера.
+  if (node.phone?.pad !== undefined) for (const key of padSides) if (node.phone[key] === undefined) delete look[key];
   return look as Look;
+}
+
+/** Ширина маленького фото чи значка в пікселях. Решта фото займають частку місця. */
+export function smallWidth(node: Node | undefined, device: 'desktop' | 'phone'): number | undefined {
+  if (node?.kind !== 'image') return undefined;
+  const { size } = lookOn(node, device);
+  if (typeof size === 'string' && Object.hasOwn(smallSizes, size)) return smallSizes[size as Small];
+  return iconOf(node) ? smallSizes.m : undefined;
 }
 
 /** Як група лежить на цьому екрані. Сітка з одного стовпчика — це вже просто стовпчик. */

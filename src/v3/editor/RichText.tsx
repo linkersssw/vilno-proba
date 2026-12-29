@@ -190,7 +190,7 @@ export function EditText({ node }: { node: TextNode }) {
   }, [node.id]);
   return (
     <Host as={Tag} line={Line} runs={node.runs} hint={node.role === 'body' || node.role === 'small' ? 'Пишіть тут' : 'Заголовок'}
-      attrs={{ id: node.id, 'data-id': node.id, className: 'text', 'data-role': node.role }}
+      attrs={{ id: node.id, 'data-id': node.id, className: 'text', 'data-role': node.role, 'data-list': node.list }}
       onMark={(host, name) => mark(host, node, name)}
       onChange={runs => patch(node.id, { runs }, 'text')} />
   );

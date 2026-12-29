@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ComponentType, type ReactNode } from 'react';
 import { slider } from './slider.js';
-import { photosOf, href, lookOn, plain, ROOT, type ButtonNode, type ImageNode, type Node, type Page, type Run, type TextNode } from './model';
+import { iconOf, photosOf, href, lookOn, plain, ROOT, type ButtonNode, type ImageNode, type Node, type Page, type Run, type TextNode } from './model';
 import { linesOf } from './richText';
 
 /** Чим редактор підміняє показ. Без цього виходить сторінка, яку бачить відвідувач. */
@@ -49,7 +49,7 @@ function NodeView({ id, top, ...props }: Props & { id: string; top?: boolean }):
     case 'text': {
       const { Tag, Line } = textTags(node);
       if (edit) return <edit.Text key={Tag} node={node} />;
-      return <Tag {...mark} className="text" data-role={node.role}>{linesOf(node.runs).map((runs, i) => <Line className="line" key={i}>{runs.map((run, j) => <RunView key={j} run={run} page={page} />)}</Line>)}</Tag>;
+      return <Tag {...mark} className="text" data-role={node.role} data-list={node.list}>{linesOf(node.runs).map((runs, i) => <Line className="line" key={i}>{runs.map((run, j) => <RunView key={j} run={run} page={page} />)}</Line>)}</Tag>;
     }
     case 'image': return <ImageView node={node} mark={mark} {...props} />;
     case 'button': {
@@ -62,7 +62,7 @@ function NodeView({ id, top, ...props }: Props & { id: string; top?: boolean }):
 }
 
 export function textTags(node: TextNode) {
-  if (node.list) return { Tag: node.list === 'bullet' ? 'ul' : 'ol', Line: 'li' } as const;
+  if (node.list) return { Tag: node.list === 'number' ? 'ol' : 'ul', Line: 'li' } as const;
   if (node.role === 'title') return { Tag: 'h1', Line: 'span' } as const;
   if (node.role === 'heading') return { Tag: 'h2', Line: 'span' } as const;
   if (node.role === 'subheading') return { Tag: 'h3', Line: 'span' } as const;
@@ -78,12 +78,22 @@ function RunView({ run, page }: { run: Run; page: Page }) {
 }
 
 function ImageView({ node, mark, page, photo, edit }: Props & { node: ImageNode; mark: object }) {
+  const icon = iconOf(node);
+  if (icon) {
+    const link = !edit && href(page, node.link);
+    const Tag = link ? 'a' : 'span';
+    // Без опису значок — лише прикраса, і вголос його не читають. Посиланню назва потрібна завжди.
+    const label = node.alt.trim() || (link ? icon.name : '');
+    return <Tag {...mark} className="image icon" data-plate={node.look.plate ? '' : undefined} href={link || undefined} role={label && !link ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon.path} /></svg>
+    </Tag>;
+  }
   if (node.slides?.length) {
     const slides = photosOf(node).map(p => ({ ...p, src: photo(p.src) })).filter(p => p.src);
     if (slides.length > 1) return <Carousel node={node} mark={mark} page={page} edit={edit} slides={slides} />;
   }
   const src = node.src && photo(node.src);
-  if (!src) return edit ? <div {...mark} className="image no-image" data-ratio={lookOn(node, 'desktop').ratio}><edit.NoImage node={node} /></div> : null;
+  if (!src) return edit ? <div {...mark} className="image no-image" data-ratio={lookOn(node, 'desktop').ratio} data-small={typeof node.look.size === 'string' ? '' : undefined}><edit.NoImage node={node} /></div> : null;
   const style = { objectPosition: `${node.focus[0]}% ${node.focus[1]}%` };
   const link = !edit && href(page, node.link);
   if (link) return <a {...mark} className="image" href={link} style={style}><img src={src} alt={node.alt} style={style} /></a>;

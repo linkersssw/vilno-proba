@@ -11,7 +11,7 @@ const escape = (text: string) => text.replace(/[&<>"]/g, char => `&#${char.charC
 
 /** Готова сторінка одним файлом: без редактора, фото та шрифти всередині. */
 export async function toHtml(page: Page): Promise<string> {
-  const used = new Set(Object.values(page.nodes).flatMap(node => (node.kind === 'image' ? photosOf(node).map(p => p.src) : node.kind === 'box' ? node.photo : '')).filter(src => !!src) as string[]);
+  const used = new Set(Object.values(page.nodes).flatMap(node => (node.kind === 'image' ? photosOf(node).map(p => p.src) : node.kind === 'box' ? node.photo : '')).filter(src => !!src && !src.startsWith('icon:')) as string[]);
   const photos = new Map(await Promise.all([...used].map(async src => [src, await photoData(src)] as const)));
   const needsFont = page.theme.heading === 'fixel' || page.theme.body === 'fixel';
   const fonts = needsFont ? await Promise.all(fontFiles.map(async ([family, weight, url]) => face(family, weight, await dataUrl(new URL(url, location.href).href)))) : [];

@@ -3,10 +3,10 @@
  * не мінялася, збережене читалося, а текст на будь-якому тлі лишався видним. Запуск: npm test.
  */
 import * as ops from '../src/v3/core/ops';
-import { ROOT, hex, href, elements, box, image, lookOn, type Page, type BoxNode, type Run } from '../src/v3/core/model';
+import { ROOT, hex, href, elements, box, button, image, iconOf, lookOn, smallWidth, text, type Look, type Page, type BoxNode, type Run } from '../src/v3/core/model';
 import { samples } from '../src/v3/core/samples';
 import { sections } from '../src/v3/core/presets';
-import { pageCss } from '../src/v3/core/css';
+import { pageCss, smallCols, stuckId } from '../src/v3/core/css';
 import { themes, contrast, readable, fillVars } from '../src/v3/core/theme';
 import * as rt from '../src/v3/core/richText';
 /* Лише те, що тут треба від Node, щоб не додавати бібліотеку з його типами. */
@@ -107,6 +107,69 @@ const fb = samples.empty!.make();
   const same = ops.setLook(desktop, photo.id, 'phone', { size: undefined });
   ok(!same.nodes[photo.id]!.phone, 'однакова повна ширина не потребує винятку на телефоні');
 }
+{
+  /* Будь-яке поєднання налаштувань дає справжній CSS, переживає збереження й не чіпає попередньої сторінки. */
+  const choices: { [K in keyof Look]: Look[K][] } = {
+    layout: ['column', 'row', 'grid'], cols: [[1], [1, 1], [2, 1, 1]], gap: [0, 1, 4], pad: [0, 2, 4], padTop: [0, 3], padBottom: [0, 1], padSide: [0, 2], above: [0, 1, 4], below: [2],
+    align: ['start', 'center', 'end', 'between'], valign: ['start', 'center', 'end', 'stretch', 'baseline'], reverse: [true, false], keep: [true, false], tone: ['page', 'dark'], fill: ['#123456'],
+    border: [true, false, 'thick'], stroke: ['ink', 'accent'], round: ['none', 's', 'm', 'l', 'full'], divider: [true], stick: [true, false], height: ['half', 'screen'],
+    size: [25, 50, 75, 'fit', 'full', 's', 'm', 'l', 'xl'], ratio: ['square', 'wide'], button: ['outline', 'link', 'soft'], plate: [true], hidden: [true, false], color: ['muted', 'accent'],
+  };
+  const keys = Object.keys(choices) as (keyof Look)[];
+  for (let r = 0; r < 400; r++) {
+    let p = pick(Object.values(samples)).make();
+    for (let i = 0; i < 25; i++) {
+      const id = pick(Object.keys(p.nodes)), key = pick(keys), before = JSON.stringify(p), was = p;
+      if (id === ROOT) continue;
+      p = ops.setLook(p, id, R(2) ? 'phone' : 'desktop', { [key]: R(5) ? pick(choices[key] as unknown[]) : undefined });
+      ok(JSON.stringify(was) === before, 'налаштування змінило стару сторінку ' + key);
+    }
+    const css = pageCss(p);
+    ok(!/undefined|NaN|\[object|null/.test(css), 'дивний CSS ' + (css.match(/.{60}(undefined|NaN|null).{20}/)?.[0] ?? ''));
+    ok((css.match(/position:sticky/g) ?? []).length <= 2, 'закріплено більше однієї секції на екран');
+    const lines = (css: string) => css.split('\n').sort().join('\n');
+    ok(lines(pageCss(ops.repair(JSON.parse(JSON.stringify(p)), fb))) === lines(css), 'після збереження вигляд інший');
+  }
+}
+{
+  /* Зіпсовані налаштування зникають, а решта сторінки лишається. */
+  const p = ops.build('Зіпсоване', fb.theme, [box({}, text('body', 'Є'), image('icon:star'))]);
+  const id = Object.values(p.nodes).find(node => node.kind === 'text')!.id;
+  const evil = { size: '1%}body{display:none', round: '9px', pad: 9, padTop: '1', cols: ['1fr}x{'], stroke: 'red', above: -4, border: 'x', constructor: 1, gap: 2 };
+  const fixed = ops.repair(JSON.parse(JSON.stringify({ ...p, nodes: { ...p.nodes, [id]: { ...p.nodes[id], look: evil, phone: { ...evil, size: null, pad: null }, list: 'zzz' } } })), fb);
+  const node = fixed.nodes[id]!;
+  ok(JSON.stringify(node.look) === '{"gap":2}' && JSON.stringify(node.phone) === '{"size":null,"gap":2}' && node.kind === 'text' && !node.list, 'зіпсовані налаштування ' + JSON.stringify(node));
+  ok(!pageCss(fixed).includes('body{'), 'чужий css у налаштуваннях');
+  ok(!iconOf({ src: 'icon:toString' }) && !iconOf({ src: 'icon:zzz' }) && iconOf({ src: 'icon:star' }), 'значок лише з набору');
+}
+{
+  /* Шапка: закріплена одна, перша видима й невисока. */
+  const p = ops.build('Шапка', fb.theme, [box({ stick: true, height: 'screen' }), box({ stick: true }), box({ stick: true })]);
+  const [, second, third] = (p.nodes[ROOT] as BoxNode).children;
+  ok(stuckId(p, 'desktop') === second, 'закріплено не ту секцію');
+  const hidden = ops.setLook(p, second!, 'phone', { hidden: true });
+  ok(stuckId(hidden, 'phone') === third && stuckId(hidden, 'desktop') === second, 'сховану на телефоні шапку замінює наступна');
+}
+{
+  /* Маленьке фото поруч із текстом: рядок, що тримається й на телефоні, а не дві рівні половини. */
+  const p = ops.build('Поруч', fb.theme, [box({}, text('body', 'Текст'), text('body', 'Інший'))]);
+  const id = Object.values(p.nodes).find(node => node.kind === 'text')!.id;
+  const small = ops.insert(p, { beside: id, side: 'left' }, image('icon:star'))!;
+  ok(ops.parentOf(small.page, id)!.look.layout === 'row' && ops.parentOf(small.page, id)!.look.keep, 'маленьке фото стає в рядок');
+  const big = ops.insert(p, { beside: id, side: 'left' }, image())!;
+  ok(ops.parentOf(big.page, id)!.look.layout === 'grid', 'велике фото, як і раніше, у сітці');
+  const shrunk = ops.setLook(big.page, big.id, 'desktop', { size: 's' });
+  const grid = ops.parentOf(shrunk, id)!;
+  ok(String(smallCols(shrunk, grid, 'desktop')) === 'true,false' && smallWidth(shrunk.nodes[big.id], 'desktop') === 32, 'зменшене фото віддає місце тексту');
+  ok(String(smallCols(ops.setLook(shrunk, grid.id, 'desktop', { reverse: true }), ops.setLook(shrunk, grid.id, 'desktop', { reverse: true }).nodes[grid.id] as BoxNode, 'desktop')) === 'false,true', 'зворотний порядок');
+}
+{
+  /* Спільний відступ на телефоні важливіший за окремі боки з комп’ютера. */
+  const p = ops.build('Відступи', fb.theme, [box({}, box({ pad: 1, padTop: 4 }, button('Є')))]);
+  const id = Object.values(p.nodes).find(node => node.look.padTop)!.id;
+  ok(lookOn(ops.setLook(p, id, 'phone', { pad: 2 }).nodes[id]!, 'phone').padTop === undefined, 'спільний відступ на телефоні');
+  ok(lookOn(ops.setLook(p, id, 'phone', { gap: 2 }).nodes[id]!, 'phone').padTop === 4, 'без змін телефон успадковує окремі боки');
+}
 for (const junk of [null, 1, {}, { version: 1 }, { version: 1, nodes: { root: { kind: 'box', children: ['a', 'x', 'root'] }, a: { kind: 'box', children: ['a', 'root', 'b'] }, b: { kind: 'zzz' } } }]) sound(ops.repair(junk, fb), 'repair junk');
 const p = samples.product!.make();
 for (const x of Object.values(p.nodes)) if (x.kind === 'button') ok(href(p, x.link), 'посилання ' + x.label);
@@ -117,7 +180,7 @@ ok(String(ops.resizeCols([1, 1], 0, .25)) === '3,1', 'resize ' + ops.resizeCols(
 for (const [k, t] of Object.entries(themes)) for (const [f, b] of [[t.ink, t.bg], [t.ink, t.tint]]) ok(contrast(f!, b!) >= 4.5, 'контраст ' + k);
 for (let i = 0; i < 3000; i++) { const h = () => '#' + R(0x1000000).toString(16).padStart(6, '0'); const b = h(); ok(contrast(readable(h(), b), b) >= 4.5, 'readable ' + b); }
 for (const t of Object.values(themes)) for (let i = 0; i < 2000; i++) { const f = '#' + R(0x1000000).toString(16).padStart(6, '0'), v = fillVars(t, f);
-  ok(contrast(v['--fg'], f) >= 4.5 && contrast(v['--link'], f) >= 4.5 && contrast(v['--muted'], f) >= 4.5 && contrast(v['--on-hot'], v['--hot']) >= 4.5 && contrast(v['--hot'], f) >= 3, 'свій колір ' + f); }
+  ok(contrast(v['--fg'], f) >= 4.5 && contrast(v['--on-soft'], v['--soft']) >= 4.5 && contrast(v['--link'], f) >= 4.5 && contrast(v['--muted'], f) >= 4.5 && contrast(v['--on-hot'], v['--hot']) >= 4.5 && contrast(v['--hot'], f) >= 3, 'свій колір ' + f); }
 for (const [a, b] of [['ABC', '#aabbcc'], ['#425C45 ', '#425c45'], ['#12', undefined], ['red;}', undefined], [null, undefined]] as const) ok(hex(a) === b, 'hex ' + a);
 const evil = samples.card!.make(); Object.values(evil.nodes)[1]!.look.fill = 'red}body{display:none'; ok(!pageCss(ops.repair(evil, fb)).includes('display:none}'), 'чужий css'); ok(!JSON.stringify(ops.repair(evil, fb)).includes('body{'), 'fill не відкинуто');
 let runs = [{ text: 'раз два\nтри' }] as Run[];
