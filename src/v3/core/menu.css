@@ -1,5 +1,5 @@
 /* Діє нижче обраної для сторінки ширини телефона. */
 .menu-toggle { display: grid; grid-row: 1; grid-column: 2; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; color: var(--menu-ink); cursor: pointer; }
 .menu-toggle:hover, .menu-toggle[aria-expanded=true] { background: color-mix(in srgb, currentColor 9%, transparent); }
-.menu-toggle[aria-expanded=false] + .box, .menu-toggle[aria-expanded=false] .cross, .menu-toggle[aria-expanded=true] .bars { display: none !important; }
-.menu-toggle + .box > .button { flex: none !important; }
+.menu-toggle[aria-expanded=false] + .box:not(.lane), .menu-toggle[aria-expanded=false] .cross, .menu-toggle[aria-expanded=true] .bars { display: none !important; }
+.menu-toggle + .box:not(.lane) > .button { flex: none !important; }

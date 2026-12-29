@@ -66,7 +66,11 @@ const fb = samples.empty!.make();
   const menu = zoneMenu(p, header);
   ok(menu?.enabled && menu.items.join() === [first, second, third].join(), 'три кнопки в меню');
   const moved = ops.move(p, first, { parent: id, zone: 'center', index: 2 })!;
-  ok(zoneMenu(moved, moved.nodes[id])?.items.length === 2 && moved.nodes[first]!.look.zone === 'center', 'зміна зони без зміни порядку');
+  ok(zoneMenu(moved, moved.nodes[id])?.items.join() === [first, second, third].join() && moved.nodes[first]!.look.zone === 'center', 'кнопка з центру лишається в меню');
+  for (const zone of ['start', 'center'] as const) {
+    const css = pageCss(ops.move(p, first, { parent: id, zone, index: 2 })!);
+    ok(css.includes(`#${id}>.menu-toggle[aria-expanded=false]~.lane>#${first}{display:none!important}`), 'закрите меню ховає кнопку із зони ' + zone);
+  }
   const back = ops.move(moved, first, { beside: second, side: 'right' })!;
   ok(orderedChildren(back, back.nodes[id] as BoxNode).join() === [logo, title, second, first, third].join(), 'кнопка перейшла до сусіда в іншу зону');
   const more = ops.insert(p, { parent: id, index: 5 }, button('Більше'))!;

@@ -154,7 +154,7 @@ export function NodePanel() {
         note('Шапка без вкладених груп.', { label: 'Повернути', run: undo });
       }}>Спростити шапку</button>}
       <Check label="Згортати меню на телефоні" value={look.menu ?? !!(header || flat)} onChange={menu => give({ menu })} />
-      {!header && <p className="hint">Пункти меню розташовані в правій зоні.</p>}
+      {!header && <p className="hint">На телефоні в меню ховаються всі кнопки шапки, хоч би де вони стояли.</p>}
       <div className="group">
         <Label text="Пункти меню" />
         <div className="nav-list">
