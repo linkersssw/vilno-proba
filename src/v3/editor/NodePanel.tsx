@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from 'react';
-import { alignOf, roleSize } from '../core/css';
-import { href, kindName, roles, ROOT, titleOf, type BoxNode, type ImageNode, type Layout, type Look, type Node, type Role, type Step, type TextNode, type Tone } from '../core/model';
+import { alignOf, roleSize, stuckId } from '../core/css';
+import { href, iconOf, kindName, padSides, roles, ROOT, smallSizes, titleOf, type BoxNode, type ImageNode, type Layout, type Look, type Node, type Role, type Step, type TextNode, type Tone } from '../core/model';
 import { evenCols, isTop, parentOf } from '../core/ops';
 import { Photos } from './Photos';
 import { Check, Choice, Field, Label, More, PhotoInput, Pick } from './controls';
 import { Icon } from './Icon';
+import { Icons } from './Icons';
 import { Palette } from './Palette';
 import { currentLook, group, hide, patch, resetPhone, select, set, setLook, ungroup, useEditor } from './store';
 
 const steps = { 0: 'Без', 1: 'S', 2: 'M', 3: 'L', 4: 'XL' };
 const aligns = { start: 'Ліворуч', center: 'Центр', end: 'Праворуч' };
+const corners = { theme: 'Тема', none: 'Прямі', s: 'S', m: 'M', l: 'L' };
 const splits: number[][] = [[1, 2], [2, 1], [1, 3], [3, 1]];
 
 /** Спершу те, що міняють щоразу. Рідкісне лежить у «Ще» внизу: воно не зникло, але й не заважає. */
@@ -43,11 +45,14 @@ export function NodePanel() {
       case 'image': return imageSettings(item);
       case 'button': return <>
         <LinkField value={item.link} must onChange={link => patch(item.id, { link }, 'link')} />
-        <Choice label="Вигляд" value={look.button ?? 'main'} options={{ main: 'Головна', outline: 'З рамкою', link: 'Текстом' }} onChange={button => give({ button: button === 'main' ? undefined : button })} />
+        <Choice label="Вигляд" value={look.button ?? 'main'} options={{ main: 'Головна', soft: 'М’яка', outline: 'З рамкою', link: 'Текстом' }} onChange={button => give({ button: button === 'main' ? undefined : button })} />
+        {size()}
         {align()}
-        <More changed={!!look.size || !!look.hidden}>{size()}{rest()}</More>
+        {look.button !== 'link' && round({ full: 'Круглі' })}
+        {spacing()}
+        <More changed={!!look.hidden}>{rest()}</More>
       </>;
-      case 'line': return <>{size()}{look.size && align()}<More changed={!!look.hidden}>{rest()}</More></>;
+      case 'line': return <>{size()}{look.size && align()}{spacing()}<More changed={!!look.hidden}>{rest()}</More></>;
       case 'box': return top ? sectionSettings(item) : groupSettings(item);
     }
   }
@@ -59,35 +64,68 @@ export function NodePanel() {
         onChange={value => give({ textSize: Number(value) === roleSize[item.role] && device === 'desktop' ? undefined : Number(value) as Look['textSize'] })} />
       <Choice label="Колір" value={look.color ?? 'usual'} options={{ usual: 'Звичайний', muted: 'Тихий', accent: 'Акцент' }} onChange={color => give({ color: color === 'usual' ? undefined : color })} />
       {align()}
-      <Choice label="Перелік" value={item.list ?? 'none'} options={{ none: 'Ні', bullet: '• Крапки', number: '1. Числа' }} onChange={list => patch(item.id, { list: list === 'none' ? undefined : list })} />
+      <Choice label="Перелік" value={item.list ?? 'none'} options={{ none: 'Ні', bullet: '• Крапки', number: '1. Числа', check: '✓ Галочки' }} onChange={list => patch(item.id, { list: list === 'none' ? undefined : list })} />
+      {spacing()}
       <More changed={!!look.size || !!look.hidden}>{size()}{rest()}</More>
     </>;
   }
 
-  function imageSettings(item: ImageNode) {
+  function iconSettings(item: ImageNode) {
     return <>
-      <Photos key={item.id} item={item} crop={!!look.ratio} />
-      <Choice label="Форма" value={look.ratio ?? 'own'} reset={back('ratio')} options={{ own: 'Своя', square: '1:1', landscape: '4:3', wide: '16:9', portrait: '3:4' }} onChange={ratio => give({ ratio: ratio === 'own' ? undefined : ratio })} />
+      <div className="group"><Label text="Значок" /><Icons node={item} /></div>
+      <PhotoButton label="Взяти фото замість значка" onPick={src => patch(item.id, { src, alt: '' })} />
+      <Choice label="Тло значка" value={look.plate ? 'plate' : 'none'} options={{ none: 'Без тла', plate: 'Плашка' }} onChange={plate => give({ plate: plate === 'plate' || undefined })} />
+      {look.plate ? <>{round({ full: 'Коло' })}{outline()}</>
+        : <Choice label="Колір" value={look.color ?? 'usual'} options={{ usual: 'Звичайний', muted: 'Тихий', accent: 'Акцент' }} onChange={color => give({ color: color === 'usual' ? undefined : color })} />}
+      {size()}
+      {align()}
+      {spacing()}
+      <More changed={!!item.link || !!item.alt || !!look.hidden}>
+        <LinkField value={item.link} onChange={link => patch(item.id, { link }, 'link')} />
+        <Field label="Що означає значок" value={item.alt} hint="Для тих, хто слухає сторінку" onChange={alt => patch(item.id, { alt }, 'alt')} />
+        {rest()}
+      </More>
+    </>;
+  }
+
+  function imageSettings(item: ImageNode) {
+    if (iconOf(item)) return iconSettings(item);
+    return <>
+      <Photos key={item.id} item={item} crop={!!look.ratio || look.round === 'full'} />
+      {!item.slides?.length && <More title="Значок замість фото" changed={false}><Icons node={item} /></More>}
+      {look.round !== 'full' && <Choice label="Форма" value={look.ratio ?? 'own'} reset={back('ratio')} options={{ own: 'Своя', square: '1:1', landscape: '4:3', wide: '16:9', portrait: '3:4' }} onChange={ratio => give({ ratio: ratio === 'own' ? undefined : ratio })} />}
       {size()}
       {look.size && align()}
-      <Choice label="Кути" value={look.round ?? 'theme'} options={{ theme: 'Як у темі', none: 'Прямі', full: 'Коло' }} onChange={round => give({ round: round === 'theme' ? undefined : round })} />
+      {round({ full: 'Коло' })}
+      {outline()}
+      {spacing()}
       <More changed={!!item.link || !!look.hidden}><LinkField value={item.link} onChange={link => patch(item.id, { link }, 'link')} />{rest()}</More>
     </>;
   }
 
   function sectionSettings(item: BoxNode) {
+    const stuck = stuckId(page, device);
+    const first = (parent as BoxNode).children[0] === item.id;
+    // Закріпити можна лише одну секцію й не вищу за вміст, тож іншим цього не пропонуємо.
+    const pin = !look.height && (!stuck || stuck === item.id) && <Check label={device === 'phone' ? 'Закріпити вгорі на телефоні' : 'Закріпити вгорі'} value={!!look.stick} onChange={stick => give({ stick: device === 'phone' ? stick : stick || undefined })} />;
     return <>
+      {first && pin}
       {background(item)}
       {height()}
       {look.height && valign()}
       <Choice label="Ширина вмісту" value={look.width ?? 'normal'} options={{ narrow: 'Вузько', normal: 'Звичайно', wide: 'Широко', full: 'До країв' }} onChange={width => give({ width: width === 'normal' ? undefined : width })} />
       {align()}
-      {step('Відступ угорі й унизу', 'pad', 3)}
+      {pad('Відступ угорі й унизу', 3)}
       {step('Відстань між елементами', 'gap', 2)}
       {inside(item)}
       {layout(item)}
       {!look.height && look.layout === 'grid' && valign()}
-      <More changed={!!look.reverse || !!item.name || !!look.hidden}>{order()}{name(item)}{rest()}</More>
+      {spacing()}
+      <More changed={!!look.reverse || !!look.divider || !!item.name || !!look.hidden || (!first && !!look.stick)}>
+        {!first && pin}
+        <Check label="Лінія під секцією" value={!!look.divider} onChange={divider => give({ divider: divider || undefined })} />
+        {order()}{name(item)}{rest()}
+      </More>
     </>;
   }
 
@@ -98,14 +136,49 @@ export function NodePanel() {
       {align()}
       {(look.layout === 'row' || look.layout === 'grid' || look.height) && valign()}
       {background(item)}
-      {step('Відступ усередині', 'pad', 0)}
-      <Check label="Рамка" value={!!look.border} onChange={border => give({ border: border || undefined })} />
+      {outline()}
+      {(look.border || look.tone || look.fill || item.photo) && round(look.size === 'fit' || look.round === 'full' ? { full: 'Круглі' } : {})}
+      {pad('Відступ усередині', 0)}
       {inside(item)}
+      {spacing()}
       <More changed={!!look.size || !!look.height || !!look.reverse || !!item.name || !!look.hidden}>{size()}{height()}{order()}{name(item)}{rest()}</More>
     </>;
   }
 
-  function step(label: string, key: 'gap' | 'pad', usual: Step) {
+  function round(extra: { full?: string }) {
+    return <Choice label="Кути" value={look.round ?? 'theme'} options={{ ...corners, ...extra }} onChange={value => give({ round: value === 'theme' ? undefined : value as Look['round'] })} />;
+  }
+
+  function outline() {
+    return <>
+      <Choice label="Обводка" value={look.border === 'thick' ? 'thick' : look.border ? 'thin' : 'none'} options={{ none: 'Без', thin: 'Тонка', thick: 'Товста' }}
+        onChange={value => give({ border: value === 'none' ? undefined : value === 'thick' ? 'thick' : true, ...(value === 'none' ? { stroke: undefined } : {}) })} />
+      {look.border && <Choice label="Колір обводки" value={look.stroke ?? 'line'} options={{ line: 'Тихий', ink: 'Як текст', accent: 'Акцент' }} onChange={value => give({ stroke: value === 'line' ? undefined : value })} />}
+    </>;
+  }
+
+  /** Спільний відступ скидає окремі боки: інакше натиснули б його, а на сторінці нічого не змінилося б. */
+  function pad(label: string, usual: Step) {
+    const apart = padSides.some(key => look[key] !== undefined && look[key] !== (look.pad ?? usual));
+    return <Choice label={label} value={apart ? undefined : String(look.pad ?? usual)} reset={back('pad', ...padSides)} options={steps}
+      onChange={value => give({ pad: Number(value) as Step, padTop: undefined, padBottom: undefined, padSide: undefined })} />;
+  }
+
+  function spacing() {
+    const box = node!.kind === 'box';
+    const whole = look.pad ?? (top ? 3 : 0);
+    const changed = !!look.above || !!look.below || (box && padSides.some(key => look[key] !== undefined));
+    return <More title={top ? 'Верх і низ окремо' : 'Точні відступи'} changed={changed}>
+      {!top && <>{step('Додати місце зверху', 'above', 0)}{step('Додати місце знизу', 'below', 0)}</>}
+      {box && <>
+        {step(top ? 'Відступ угорі' : 'Усередині вгорі', 'padTop', whole)}
+        {step(top ? 'Відступ унизу' : 'Усередині внизу', 'padBottom', whole)}
+        {!top && step('Усередині з боків', 'padSide', whole)}
+      </>}
+    </More>;
+  }
+
+  function step(label: string, key: 'gap' | 'above' | 'below' | typeof padSides[number], usual: Step) {
     return <Choice label={label} value={String(look[key] ?? usual)} reset={back(key)} options={steps} onChange={value => give({ [key]: Number(value) as Step })} />;
   }
 
@@ -119,8 +192,20 @@ export function NodePanel() {
       onChange={value => give({ align: value === around && device === 'desktop' ? undefined : value as Look['align'] })} />;
   }
 
+  /** Без вибору кнопка й те, що стоїть у рядку, займають місце за вмістом, решта — усю ширину. */
   function size() {
-    return <Choice label="Ширина" value={String(look.size ?? 100)} reset={back('size')} options={{ 25: '¼', 50: '½', 75: '¾', 100: 'Уся' }} onChange={value => give({ size: value === '100' ? undefined : Number(value) as Look['size'] })} />;
+    const { kind } = node!;
+    const icon = kind === 'image' && !!iconOf(node as ImageNode);
+    const wide = kind === 'image' || kind === 'line';
+    const natural = icon ? 'm' : kind === 'button' || (inRow && !wide) ? 'fit' : 'full';
+    const options: Record<string, string> = {
+      ...(kind === 'image' ? { s: 'S', m: 'M', l: 'L', xl: 'XL' } : {}),
+      ...(wide || (kind === 'text' && !inRow) ? {} : { fit: 'За вмістом' }),
+      ...(icon ? {} : { p25: '¼', p50: '½', p75: '¾', full: inRow && !wide ? 'Решта' : 'Уся' }),
+    };
+    const now = typeof look.size === 'number' ? `p${look.size}` : look.size;
+    return <Choice label={kind === 'image' ? 'Розмір' : 'Ширина'} value={now && now in options ? now : natural} reset={back('size')} options={options}
+      onChange={value => give({ size: value === natural ? undefined : value in smallSizes || value === 'fit' || value === 'full' ? value as Look['size'] : Number(value.slice(1)) as Look['size'] })} />;
   }
 
   function height() {
@@ -129,7 +214,7 @@ export function NodePanel() {
 
   function valign() {
     const grid = look.layout === 'grid';
-    return <Choice label="По висоті" value={look.valign ?? (grid && !look.height ? 'start' : 'center')} reset={back('valign')} options={{ start: 'Угорі', center: 'Центр', end: 'Унизу', ...(grid ? { stretch: 'Рівні' } : {}) }} onChange={value => give({ valign: value })} />;
+    return <Choice label="По висоті" value={look.valign ?? (grid && !look.height ? 'start' : 'center')} reset={back('valign')} options={{ start: 'Угорі', center: 'Центр', end: 'Унизу', ...(grid ? { stretch: 'Рівні' } : look.layout === 'row' ? { baseline: 'За рядком' } : {}) }} onChange={value => give({ valign: value })} />;
   }
 
   function order() {
@@ -157,7 +242,8 @@ export function NodePanel() {
     const cols = look.cols ?? [1];
     return <>
       <Choice label="Розташування" value={now} reset={back('layout', 'cols')} options={{ column: <><Bars kind="column" />Стовпчик</>, row: <><Bars kind="row" />Рядок</>, grid: <><Bars kind="grid" />Сітка</> }}
-        onChange={(next: Layout) => give({ layout: next, ...(next === 'grid' && !(item.look.cols && item.look.cols.length > 1) ? { cols: evenCols(Math.min(3, Math.max(2, item.children.length))) } : {}) })} />
+        onChange={(next: Layout) => give({ layout: next, ...(look.valign === 'stretch' || look.valign === 'baseline' ? { valign: undefined } : {}), ...(next === 'grid' && !(item.look.cols && item.look.cols.length > 1) ? { cols: evenCols(Math.min(3, Math.max(2, item.children.length))) } : {}) })} />
+      {now === 'row' && <Choice label="Коли тісно" value={look.keep ? 'keep' : 'wrap'} reset={back('keep')} options={{ wrap: 'Переносити', keep: 'Тримати в ряд' }} onChange={value => give({ keep: value === 'keep' || (device === 'phone' ? false : undefined) })} />}
       {now === 'grid' && <>
         <Choice label="Стовпчиків" value={String(cols.length)} reset={back('cols')} options={{ 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6' }} onChange={count => give({ cols: evenCols(Number(count)) })} />
         {cols.length === 2 && <Choice label="Ширина стовпчиків" value={cols.join(':')} reset={back('cols')} options={{ '1:1': '1:1', ...Object.fromEntries(splits.map(split => [split.join(':'), split.join(':')])) } as Record<string, string>} onChange={split => give({ cols: split.split(':').map(Number) })} />}

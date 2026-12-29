@@ -41,12 +41,12 @@ export function Field({ label, value, hint, note, onChange }: { label: string; v
   );
 }
 
-/** «Ще» пам’ятає, відкрите воно чи ні, поки людина ходить між елементами: хто раз розгорнув, тому воно потрібне. */
-let moreOpen = false;
-export function More({ changed, children }: { changed: boolean; children: ReactNode }) {
+/** Згорнуте пам’ятає, відкрите воно чи ні, поки людина ходить між елементами: хто раз розгорнув, тому воно потрібне. */
+const unfolded = new Set<string>();
+export function More({ title = 'Ще', changed, children }: { title?: string; changed: boolean; children: ReactNode }) {
   return (
-    <details className="more" open={moreOpen} onToggle={event => { moreOpen = event.currentTarget.open; }}>
-      <summary>Ще{changed && <span>є зміни</span>}</summary>
+    <details className="more" open={unfolded.has(title)} onToggle={event => { if (event.currentTarget.open) unfolded.add(title); else unfolded.delete(title); }}>
+      <summary>{title}{changed && <span>є зміни</span>}</summary>
       {children}
     </details>
   );

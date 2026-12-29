@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { pageCss } from '../core/css';
+import { pageCss, stuckId } from '../core/css';
 import { image, ROOT, type ImageNode } from '../core/model';
 import baseCss from '../core/page.css?inline';
 import { PageView, type EditParts } from '../core/View';
+import { isInside } from '../core/ops';
 import { addPhoto, photoUrl, usePhotos } from './assets';
 import { Bar } from './Bar';
 import canvasCss from './canvas.css?inline';
@@ -82,12 +83,18 @@ export function Canvas() {
     if (!rect) return;
     if (!rect.width && !rect.height) return;
     // Резервуємо місце для ручки й «+», лише якщо весь елемент поміщається.
-    const space = Math.max(0, view.innerHeight - rect.height);
-    const above = Math.min(40, space / 2);
-    const below = Math.min(72, space - above);
-    const tall = rect.height > view.innerHeight;
-    if (!reveal && rect.bottom > 0 && rect.top < view.innerHeight && (tall || rect.bottom <= view.innerHeight)) return;
-    const by = tall ? rect.top : rect.top < above ? rect.top - above : Math.max(0, rect.bottom + below - view.innerHeight);
+    // Закріплена шапка лежить поверх сторінки, тож вільне місце починається під нею.
+    const { page, device } = get();
+    const head = stuckId(page, device);
+    const roof = head && id !== head && !isInside(page, id, head) ? doc.getElementById(head)?.getBoundingClientRect() : undefined;
+    const cover = roof && roof.top <= 1 ? Math.max(0, roof.bottom) : 0;
+    const free = view.innerHeight - cover;
+    const space = Math.max(0, free - rect.height);
+    const above = cover + Math.min(40, space / 2);
+    const below = Math.min(72, space - above + cover);
+    const tall = rect.height > free;
+    if (!reveal && rect.bottom > cover && rect.top < view.innerHeight && (tall || rect.bottom <= view.innerHeight)) return;
+    const by = tall ? rect.top - cover : rect.top < above ? rect.top - above : Math.max(0, rect.bottom + below - view.innerHeight);
     if (Math.abs(by) > 1) view.scrollBy({ top: by, behavior: 'instant' });
   }, [doc, reveal, selected, width, height, target, menu, inspected?.phone, inspected?.look]);
 

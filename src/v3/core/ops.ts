@@ -1,4 +1,4 @@
-import { flowOf, hex, lookOn, naturalOnPhone, newId, ROOT, type Slide, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
+import { flowOf, hex, lookOn, naturalOnPhone, newId, ROOT, smallWidth, type Slide, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
 
 /* Дії над деревом. Кожна бере сторінку й повертає нову, стару не міняє: на цьому тримається «Скасувати». */
 
@@ -121,8 +121,8 @@ export function besideChild(parent: BoxNode, id: string, device: 'desktop' | 'ph
   return { parent: parent.id, index: parent.children.indexOf(id) + (forward ? 1 : 0) };
 }
 
-/** Місце збоку перетворює на номер у групі. Якщо напрямок групи інший, загортає сусіда в нову. */
-function settle(page: Page, place: Place): { page: Page; parent: string; index: number } | null {
+/** Місце збоку перетворює на номер у групі. Якщо напрямок групи інший, загортає сусіда в нову. small — кладуть маленьке фото. */
+function settle(page: Page, place: Place, small: boolean): { page: Page; parent: string; index: number } | null {
   if ('parent' in place) {
     const parent = page.nodes[place.parent];
     if (parent?.kind !== 'box') return null;
@@ -137,7 +137,10 @@ function settle(page: Page, place: Place): { page: Page; parent: string; index: 
   if (parent.id === ROOT || across === (layout !== 'column')) {
     return { page, ...besideChild(parent, place.beside, device, after) };
   }
-  const wrap: BoxNode = { id: newId(), kind: 'box', look: across ? { layout: 'grid', cols: [1] } : { layout: 'column' }, children: [place.beside] };
+  // Маленькому фото рівний стовпчик завеликий: воно стає в рядок із текстом і тримається поруч і на телефоні.
+  const row = small || smallWidth(page.nodes[place.beside], device);
+  const look: Look = !across ? { layout: 'column' } : row ? { layout: 'row', keep: true, valign: 'center' } : { layout: 'grid', cols: [1] };
+  const wrap: BoxNode = { id: newId(), kind: 'box', look, children: [place.beside] };
   return { page: put(page, wrap, swapChild(parent, place.beside, wrap.id)), parent: wrap.id, index: after ? 1 : 0 };
 }
 
@@ -151,7 +154,7 @@ function asSection(page: Page, id: string): { page: Page; id: string } {
 }
 
 export function insert(page: Page, place: Place, tree: Tree): { page: Page; id: string } | null {
-  const spot = settle(page, place);
+  const spot = settle(page, place, !!smallWidth({ ...tree.node, id: '' } as Node, 'desktop'));
   if (!spot) return null;
   const part = plant(tree);
   let next: Page = { ...spot.page, nodes: { ...spot.page.nodes, ...part.nodes } };
@@ -177,7 +180,7 @@ export function move(page: Page, id: string, place: Place): Page | null {
   const target = 'parent' in place ? place.parent : place.beside;
   const old = parentOf(page, id);
   if (!old || isInside(page, target, id)) return null;
-  const spot = settle(page, place);
+  const spot = settle(page, place, !!smallWidth(page.nodes[id], 'desktop'));
   if (!spot) return null;
   let next = spot.page;
   const from = parentOf(next, id)!;
@@ -198,7 +201,7 @@ export function move(page: Page, id: string, place: Place): Page | null {
   return tidy(next, from.id);
 }
 
-const structural = new Set(['layout', 'cols', 'gap', 'align', 'valign', 'reverse']);
+const structural = new Set(['layout', 'cols', 'gap', 'align', 'valign', 'reverse', 'keep']);
 const isBare = (box: BoxNode) => !box.name && !box.photo && !box.phone && Object.keys(box.look).every(key => structural.has(key));
 
 /** Після перенесення не лишаємо по собі порожніх і зайвих груп. Групу з власним виглядом не чіпаємо. */
@@ -263,6 +266,27 @@ export function resizeCols(cols: number[], edge: number, share: number): number[
 
 const kinds = new Set(['box', 'text', 'image', 'button', 'line']);
 
+const steps = [0, 1, 2, 3, 4];
+const flags = [true, false];
+const allowed: { [K in Exclude<keyof Look, 'cols' | 'fill'>]-?: readonly Look[K][] } = {
+  layout: ['column', 'row', 'grid'], gap: steps as Look['gap'][], pad: steps as Look['pad'][], padTop: steps as Look['pad'][], padBottom: steps as Look['pad'][], padSide: steps as Look['pad'][],
+  above: steps as Look['pad'][], below: steps as Look['pad'][], align: ['start', 'center', 'end', 'between'], valign: ['start', 'center', 'end', 'stretch', 'baseline'],
+  reverse: flags, keep: flags, tone: ['page', 'tint', 'accent', 'dark'], border: [true, false, 'thick'], stroke: ['ink', 'accent'], round: ['none', 's', 'm', 'l', 'full'], divider: flags, stick: flags,
+  width: ['narrow', 'normal', 'wide', 'full'], height: ['half', 'screen'], size: [25, 50, 75, 'fit', 'full', 's', 'm', 'l', 'xl'], textSize: [0, 1, 2, 3, 4, 5, 6], color: ['muted', 'accent'],
+  ratio: ['square', 'wide', 'landscape', 'portrait'], button: ['outline', 'link', 'soft'], plate: flags, hidden: flags,
+};
+/** Лишає лише знайомі властивості зі знайомими значеннями: решта або нічого не робить, або зламала б стилі. */
+function clean<T extends object>(raw: T | undefined, phone = false): T {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    if (key === 'fill') { if (hex(value)) out.fill = hex(value); }
+    else if (key === 'cols') { if (Array.isArray(value) && value.length && value.length <= MAX_COLS && value.every(col => Number.isFinite(col) && col > 0)) out.cols = value; }
+    else if (phone && value === null) { if ((naturalOnPhone as readonly string[]).includes(key)) out[key] = null; }
+    else if (Object.hasOwn(allowed, key) && (allowed[key as keyof typeof allowed] as readonly unknown[]).includes(value)) out[key] = value;
+  }
+  return out as T;
+}
+
 /** Збережене могло зіпсуватися або бути від новішої версії. Лишаємо те, що розуміємо, решту відкидаємо. */
 export function repair(raw: unknown, fallback: Page): Page {
   const saved = raw as Partial<Page> | null;
@@ -270,26 +294,29 @@ export function repair(raw: unknown, fallback: Page): Page {
   if (saved?.version !== 1 || root?.kind !== 'box') return fallback;
   const nodes: Page['nodes'] = {};
   const keep = (id: string): boolean => {
-    const node = saved.nodes![id];
-    if (!node || nodes[id] || !kinds.has(node.kind)) return false;
-    nodes[id] = { ...node, id, look: node.look ?? {} };
+    const old = saved.nodes![id];
+    if (!old || nodes[id] || !kinds.has(old.kind)) return false;
+    const node: Node = { ...old, look: clean(old.look) };
+    if (old.phone) node.phone = clean(old.phone, true);
+    if (node.kind === 'image' && typeof node.src !== 'string') node.src = '';
+    if (node.kind === 'text' && node.list && !['bullet', 'number', 'check'].includes(node.list)) delete node.list;
+    nodes[id] = { ...node, id };
     if (node.kind === 'image' && node.slides !== undefined) {
       const slides = Array.isArray(node.slides) ? node.slides.filter(s => typeof s?.src === 'string' && s.src &&
         typeof s.alt === 'string' && Array.isArray(s.focus) && s.focus.length === 2 && s.focus.every(Number.isFinite)) : [];
       nodes[id] = {
-        ...node, id, look: node.look ?? {}, slides: slides.length ? slides : undefined,
+        ...node, id, slides: slides.length ? slides : undefined,
         seconds: [0, 3, 5, 7].includes(node.seconds ?? 0) ? node.seconds : undefined,
         effect: ['fade', 'slide', 'zoom'].includes(node.effect ?? '') ? node.effect : undefined,
         indicator: ['dots', 'count', 'none'].includes(node.indicator ?? '') ? node.indicator : undefined,
         arrows: typeof node.arrows === 'boolean' ? node.arrows : undefined,
       };
     }
-    if (node.look?.fill) nodes[id].look = node.look = { ...node.look, fill: hex(node.look.fill) };
     if (node.kind === 'box') {
       const children = (Array.isArray(node.children) ? node.children : []).filter(keep);
-      nodes[id] = { ...node, id, look: node.look ?? {}, children };
+      nodes[id] = { ...node, id, children };
     }
-    if (node.kind === 'text' && !Array.isArray(node.runs)) nodes[id] = { ...node, id, look: node.look ?? {}, runs: [] };
+    if (node.kind === 'text' && !Array.isArray(node.runs)) nodes[id] = { ...node, id, runs: [] };
     return true;
   };
   keep(ROOT);

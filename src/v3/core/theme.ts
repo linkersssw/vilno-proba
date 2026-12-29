@@ -51,7 +51,8 @@ export function readable(color: string, on: string, need = 4.5) {
 function tone(bg: string, ink: string, accent: string) {
   const fg = readable(ink, bg);
   const hot = readable(accent, bg, 3);
-  return { '--bg': bg, '--fg': fg, '--muted': readable(mix(fg, bg, .25), bg), '--line': mix(fg, bg, .78), '--hot': hot, '--on-hot': readable(best(hot, bg, ink, '#ffffff'), hot), '--link': readable(accent, bg) };
+  const soft = mix(bg, hot, .14);
+  return { '--bg': bg, '--fg': fg, '--muted': readable(mix(fg, bg, .25), bg), '--line': mix(fg, bg, .78), '--hot': hot, '--on-hot': readable(best(hot, bg, ink, '#ffffff'), hot), '--link': readable(accent, bg), '--soft': soft, '--on-soft': readable(accent, soft), '--soft-line': mix(bg, hot, .4) };
 }
 
 /** Власне тло. Текст і кнопки на ньому беруть із теми той колір, який там видно. */

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
-import { isGrid } from '../core/css';
+import { isGrid, smallCols } from '../core/css';
 import { elements, flowOf, kindName, ROOT, type BoxNode, type Kind, type Page } from '../core/model';
 import { besideChild, parentOf, pathTo, resizeCols, type Place } from '../core/ops';
 import { markFor, startDrag, type Rect } from './drag';
@@ -174,15 +174,17 @@ function look(page: Page, doc: Document, state: ReturnType<typeof get>): Marks {
     const aside = around ? (around.left + around.right) / 2 - own : 0;
     marks.plus = flowOf(parent, device) === 'column'
       ? { x: own + Math.max(-160, Math.min(160, aside)), y: middle(rect.bottom, beside?.top) }
+      // Збоку від значка «+» закрив би і його, і текст поруч, тому стає під ним.
+      : rect.right - rect.left < 60 ? { x: own, y: rect.bottom + 16 }
       : { x: Math.min(middle(rect.right, beside?.left), view.innerWidth - 16), y: (rect.top + rect.bottom) / 2 };
   }
   // Ширину стовпчиків тягнуть із будь-якого місця всередині сітки, а не лише коли вибрано саму сітку.
   const grid = [node, ...pathTo(page, selected ?? ROOT).toReversed().map(id => page.nodes[id])].find(isGrid);
-  if (grid && device === 'desktop') marks.gutters = gutters(grid, doc, shift);
+  if (grid && device === 'desktop') marks.gutters = gutters(page, grid, doc, shift);
   return marks;
 }
 
-function gutters(grid: BoxNode, doc: Document, shift: (rect: Rect) => Rect) {
+function gutters(page: Page, grid: BoxNode, doc: Document, shift: (rect: Rect) => Rect) {
   const el = doc.getElementById(grid.id);
   if (!el) return [];
   const style = doc.defaultView!.getComputedStyle(el);
@@ -190,11 +192,14 @@ function gutters(grid: BoxNode, doc: Document, shift: (rect: Rect) => Rect) {
   if (tracks.some(Number.isNaN)) return [];
   const gap = parseFloat(style.columnGap) || 0;
   const box = el.getBoundingClientRect();
+  // Стовпчик маленького фото сам завширшки з фото: тягнути його межу нема куди.
+  const narrow = smallCols(page, grid, 'desktop');
   let x = box.left + (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.borderLeftWidth) || 0);
-  return tracks.slice(0, -1).map((track, edge) => {
+  return tracks.slice(0, -1).flatMap((track, edge) => {
     x += track + gap;
+    if (narrow[edge] || narrow[edge + 1]) return [];
     const rect = shift({ left: x - gap / 2, right: x - gap / 2, top: box.top, bottom: box.bottom });
-    return { grid: grid.id, edge, x: rect.left, rect };
+    return [{ grid: grid.id, edge, x: rect.left, rect }];
   });
 }
 
