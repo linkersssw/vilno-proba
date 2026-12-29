@@ -1,6 +1,6 @@
-import { elements, flowOf as flowOn, kindName, ROOT, type BoxNode, type Page, type Tree } from '../core/model';
-import { isInside, isTop, type Place, type Side } from '../core/ops';
-import { add, currentLook, get, moveTo, set } from './store';
+import { hasZones, lanesOf, zoneOf, type Zone, elements, flowOf as flowOn, kindName, ROOT, type BoxNode, type Page, type Tree } from '../core/model';
+import { extract, isInside, isTop, type Place, type Side } from '../core/ops';
+import { add, lockedAt, note, currentLook, get, moveTo, set } from './store';
 
 /* Перетягування: з панелі, зі сторінки й ручкою. Місце шукаємо за справжніми розмірами елементів на сторінці. */
 
@@ -24,7 +24,7 @@ export function placeAt(page: Page, doc: Document, x: number, y: number, load: L
     return rect && rect.width + rect.height > 0 ? [{ id, rect }] : [];
   });
   const root = page.nodes[ROOT] as BoxNode;
-  const nearest = (box: BoxNode) => kids(box).reduce<{ id: string; rect: DOMRect } | null>((best, kid) => (!best || far(kid.rect, x, y) < far(best.rect, x, y) ? kid : best), null);
+  const nearest = (box: BoxNode, zone?: Zone) => kids(box).filter(kid => !zone || zoneOf(box, page.nodes[kid.id]!) === zone).reduce<{ id: string; rect: DOMRect } | null>((best, kid) => (!best || far(kid.rect, x, y) < far(best.rect, x, y) ? kid : best), null);
   const half = (rect: Rect, across: boolean): Side => (across ? (x < (rect.left + rect.right) / 2 ? 'left' : 'right') : y < (rect.top + rect.bottom) / 2 ? 'top' : 'bottom');
 
   if (onlySections) {
@@ -34,8 +34,16 @@ export function placeAt(page: Page, doc: Document, x: number, y: number, load: L
 
   let box = root;
   for (;;) {
-    const near = nearest(box);
-    if (!near) return { parent: box.id, index: 0 };
+    if (box.id !== ROOT && flowOf(box) === 'free') {
+      const cells = cellAreas(box, doc);
+      const closest = cells.sort((a, b) => far(a.rect, x, y) - far(b.rect, x, y))[0];
+      if (closest) return { parent: box.id, index: moving && box.children.includes(moving) ? box.children.indexOf(moving) : box.children.length, cell: closest.cell };
+    }
+    const areas = zoneAreas(box, doc);
+    const area = areas.find(area => within(area.rect, x, y));
+    const zone = area?.zone;
+    const near = nearest(box, zone);
+    if (!near) return { parent: box.id, index: box.children.length, zone };
     const node = page.nodes[near.id]!;
     const { rect } = near;
     const flow = box.id === ROOT ? 'column' : flowOf(box);
@@ -59,8 +67,34 @@ export function placeAt(page: Page, doc: Document, x: number, y: number, load: L
     const device = get().device;
     const aboveOrBelow = flow === 'grid' && !atRim && (upright || (x >= rect.left && x <= rect.right && !inside));
     const across = flow === 'column' ? sideways && device === 'desktop' : !aboveOrBelow;
-    return { beside: near.id, side: half(rect, across), device };
+    const kind = 'move' in load ? page.nodes[load.move]?.kind : load.tree.node.kind;
+    const lane = box.look.layout === 'columns';
+    const pair = kind === 'button' && node.kind === 'button';
+    const horizontal = lane ? pair && !upright : box.look.layout === 'zones' ? true
+      : pair && flow === 'column' && device === 'desktop' && !upright && y >= rect.top && y <= rect.bottom ? true : across;
+    return { beside: near.id, side: half(rect, horizontal), device, zone };
   }
+}
+
+/** Порожні зони теж приймають елементи. Межі колонок враховують їхні частки. */
+export function zoneAreas(box: BoxNode, doc: Document) {
+  if (!hasZones(box.look) || get().device === 'phone') return [];
+  const el = doc.getElementById(box.id);
+  if (!el) return [];
+  const { left, top, right, bottom } = el.getBoundingClientRect();
+  const lanes = lanesOf(box.look);
+  const style = doc.defaultView!.getComputedStyle(el);
+  const start = left + parseFloat(style.paddingLeft);
+  const width = right - parseFloat(style.paddingRight) - start;
+  const cols = box.look.layout === 'columns' && box.look.cols?.length === lanes.length ? box.look.cols : lanes.map(() => 1);
+  const share = width / cols.reduce((a, b) => a + b);
+  let x = left;
+  return lanes.map((zone, i) => {
+    const edge = i === lanes.length - 1 ? right : start + share * cols.slice(0, i + 1).reduce((a, b) => a + b);
+    const rect = { left: x, right: edge, top, bottom };
+    x = edge;
+    return { zone, rect };
+  });
 }
 
 /** Риска, що показує, куди впаде. */
@@ -81,6 +115,11 @@ export function markFor(page: Page, doc: Document, place: Place): Rect | null {
   }
   const box = page.nodes[place.parent];
   if (box?.kind !== 'box') return null;
+  if (place.cell) return cellAreas(box, doc).find(area => area.cell === place.cell)?.rect ?? null;
+  if (place.zone) {
+    const area = zoneAreas(box, doc).find(area => area.zone === place.zone);
+    if (area) return area.rect;
+  }
   const across = box.id !== ROOT && flowOf(box) !== 'column';
   const reverse = currentLook(box).reverse;
   const next = rectOf(box.children[place.index - (reverse ? 1 : 0)] ?? '');
@@ -93,6 +132,8 @@ export function markFor(page: Page, doc: Document, place: Place): Rect | null {
 /** Спільне для миші й пальця: зрушили на кілька пікселів — тягнемо, інакше це звичайне натискання. */
 export function startDrag(event: PointerEvent, load: Load) {
   if (event.button !== 0) return;
+  if ('move' in load && lockedAt(load.move)) { note('Спершу розблокуйте елемент.'); return; }
+  if ('move' in load && event.altKey) load = { tree: extract(get().page, load.move), section: isTop(get().page, load.move) };
   const source = event.currentTarget as HTMLElement;
   const view = source.ownerDocument.defaultView!;
   const doc = pageDoc();
@@ -142,7 +183,7 @@ export function startDrag(event: PointerEvent, load: Load) {
       if (Math.hypot(point.x - from.x, point.y - from.y) < 6) return;
       moved = true;
       source.setPointerCapture(next.pointerId);
-      set({ dragging: true, menu: false, target: null, hint: null, ...('move' in load ? { selected: load.move, lifted: load.move } : {}) });
+      set({ dragging: true, extra: [], menu: false, target: null, hint: null, ...('move' in load ? { selected: load.move, lifted: load.move } : {}) });
       document.body.append(label);
       scroll = requestAnimationFrame(roll);
     }
@@ -173,4 +214,19 @@ export function startDrag(event: PointerEvent, load: Load) {
   view.addEventListener('pointerup', onUp);
   view.addEventListener('pointercancel', onCancel);
   for (const place of [document, doc]) place.addEventListener('keydown', onEscape, true);
+}
+
+export function cellAreas(box: BoxNode, doc: Document) {
+  const el = doc.getElementById(box.id);
+  if (!el || flowOf(box) !== 'free') return [];
+  const bounds = el.getBoundingClientRect();
+  const style = doc.defaultView!.getComputedStyle(el);
+  const width = parseFloat(style.gridTemplateColumns);
+  const height = parseFloat(style.gridTemplateRows);
+  if (!Number.isFinite(width + height)) return [];
+  return Array.from({ length: 9 }, (_, i) => {
+    const left = bounds.left + parseFloat(style.paddingLeft) + (i % 3) * (width + parseFloat(style.columnGap));
+    const top = bounds.top + parseFloat(style.paddingTop) + Math.floor(i / 3) * (height + parseFloat(style.rowGap));
+    return { cell: i + 1, rect: { left, top, right: left + width, bottom: top + height } };
+  });
 }

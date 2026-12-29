@@ -4,7 +4,7 @@
  */
 import * as ops from '../src/v3/core/ops';
 import { buttonPaint, colorsAt, menuFor } from '../src/v3/core/appearance';
-import { ROOT, headerParts, hex, href, elements, box, button, image, iconOf, lookOn, smallWidth, text, type Look, type Page, type BoxNode, type Run } from '../src/v3/core/model';
+import { ROOT, orderedChildren, zoneMenu, headerParts, hex, href, elements, box, button, image, iconOf, lookOn, smallWidth, text, type Look, type Page, type BoxNode, type Run } from '../src/v3/core/model';
 import { samples } from '../src/v3/core/samples';
 import { sections } from '../src/v3/core/presets';
 import { pageCss, smallCols, stuckId } from '../src/v3/core/css';
@@ -55,6 +55,67 @@ for (const [k, s] of Object.entries(samples)) {
   }
 }
 const fb = samples.empty!.make();
+{
+  const p = ops.build('Шапка', fb.theme, [sections.find(section => section.name === 'Шапка')!.make()]);
+  const id = (p.nodes[ROOT] as BoxNode).children[0]!;
+  const header = p.nodes[id] as BoxNode;
+  const { children } = header;
+  const [logo, title, first, second, third] = children as [string, string, string, string, string];
+  const original = JSON.stringify(p);
+  ok(children.length === 5 && children.every(child => p.nodes[child]?.kind !== 'box'), 'шапка без зайвих груп');
+  const menu = zoneMenu(p, header);
+  ok(menu?.enabled && menu.items.join() === [first, second, third].join(), 'три кнопки в меню');
+  const moved = ops.move(p, first, { parent: id, zone: 'center', index: 2 })!;
+  ok(zoneMenu(moved, moved.nodes[id])?.items.length === 2 && moved.nodes[first]!.look.zone === 'center', 'зміна зони без зміни порядку');
+  const back = ops.move(moved, first, { beside: second, side: 'right' })!;
+  ok(orderedChildren(back, back.nodes[id] as BoxNode).join() === [logo, title, second, first, third].join(), 'кнопка перейшла до сусіда в іншу зону');
+  const more = ops.insert(p, { parent: id, index: 5 }, button('Більше'))!;
+  ok(zoneMenu(more.page, more.page.nodes[id])?.items.length === 4, 'нова кнопка потрапила в меню');
+  const hidden = [first, second, third].reduce((now, at) => ops.setLook(now, at, 'phone', { hidden: true }), p);
+  ok(!zoneMenu(hidden, hidden.nodes[id])?.enabled, 'сховане меню не має перемикача');
+  const grouped = ops.groupNodes(p, [title, logo])!;
+  ok((grouped.page.nodes[grouped.id] as BoxNode).children.join() === [logo, title].join(), 'групування зберегло порядок');
+  ok(!ops.groupNodes(grouped.page, [first, logo]) && !ops.groupNodes(p, [id]), 'група лише з елементів одного рівня');
+  const unwrapped = ops.unwrap(grouped.page, grouped.id)!;
+  ok((unwrapped.nodes[id] as BoxNode).children.join() === children.join(), 'розібрали без втрат');
+  const off = ops.setLook(p, id, 'desktop', { menu: false });
+  ok(!zoneMenu(off, off.nodes[id])?.enabled, 'не згортати меню у шапці із зоною');
+  const styled = ops.applyStyle(p, first, { fill: '#123456', hoverFill: '#654321', hover: 'lift', press: 'shrink', entrance: 'fade', zone: 'center' });
+  const repaired = ops.repair(JSON.parse(JSON.stringify(styled)), fb);
+  ok(repaired.nodes[first]?.look.zone === 'end' && repaired.nodes[first]?.look.fill === '#123456', 'копіювання стилю не переносить кнопку');
+  const css = pageCss(repaired);
+  ok(css.includes('appear-fade') && css.includes('#654321') && css.includes(':active') && css.includes('prefers-reduced-motion'), 'ефекти після відновлення');
+  ok(JSON.stringify(p) === original, 'зміни шапки не переписують історію');
+}
+{
+  const p = ops.build('Автоматично', fb.theme, [box({}, button('Перша'))]);
+  const a = Object.values(p.nodes).find(node => node.kind === 'button')!.id;
+  const id = ops.parentOf(p, a)!.id;
+  const added = ops.insert(p, { beside: a, side: 'right' }, button('Друга'))!;
+  const b = added.id;
+  ok(ops.parentOf(added.page, b)?.id === id && added.page.nodes[a]!.look.inline && added.page.nodes[b]!.look.inline, 'дві кнопки в ряд без контейнера');
+  const apart = ops.setButtonRow(added.page, b, false);
+  ok(!apart.nodes[b]!.look.inline, 'кнопка окремо');
+  const cols = ops.arrange(apart, id, { layout: 'columns', cols: [1, 2] });
+  ok(cols.nodes[a]?.look.zone === 'start' && cols.nodes[b]?.look.zone === 'end', 'наявні елементи розподілено по колонках');
+  const more = ops.insert(cols, { beside: a, side: 'top' }, text('title', 'Назва'))!;
+  ok(more.page.nodes[more.id]?.look.zone === 'start' && ops.parentOf(more.page, more.id)?.id === id, 'у колонці додається без вкладень');
+  const free = ops.arrange(cols, id, { layout: 'free' });
+  const one = ops.placeInCell(free, free.nodes[id] as BoxNode, a, 9);
+  const two = ops.placeInCell(one, one.nodes[id] as BoxNode, b, 9);
+  ok(!two.nodes[a]?.look.cell && two.nodes[b]?.look.cell === 9 && one.nodes[a]?.look.cell === 9, 'елементи не накладаються у вільній сітці');
+  ok(lookOn(two.nodes[id]!, 'phone').layout === 'column', 'вільне розміщення на телефоні переходить у стовпчик');
+  const media = ops.setLook(two, ROOT, 'desktop', { phoneMax: 720, tabletMax: 1080 });
+  const saved = ops.repair(JSON.parse(JSON.stringify(media)), fb);
+  ok(pageCss(saved).includes('max-width:720px') && pageCss(saved).includes('max-width:1080px'), 'контрольні точки зберігаються');
+  const copy = ops.duplicate(more.page, id)!;
+  const changed = ops.patch(copy.page, a, { label: 'Зміна', link: '#' + id });
+  const updated = ops.replaceComponent(changed, copy.id, ops.extract(changed, id));
+  sound(updated, 'після оновлення компонента');
+  ok(Object.values(updated.nodes).some(item => item.kind === 'button' && item.label === 'Зміна' && item.link === '#' + copy.id), 'посилання всередині компонента йде за копією');
+  ok(leaves(changed) === leaves(copy.page), 'оновлення не змінює оригінал');
+}
+
 {
   const card = samples.card!.make();
   const photo = Object.values(card.nodes).find(node => node.kind === 'image')!;
@@ -111,7 +172,9 @@ const fb = samples.empty!.make();
 {
   /* Будь-яке поєднання налаштувань дає справжній CSS, переживає збереження й не чіпає попередньої сторінки. */
   const choices: { [K in keyof Look]: Look[K][] } = {
-    layout: ['column', 'row', 'grid'], cols: [[1], [1, 1], [2, 1, 1]], gap: [0, 1, 4], pad: [0, 2, 4], padTop: [0, 3], padBottom: [0, 1], padSide: [0, 2], above: [0, 1, 4], below: [2],
+    layout: ['column', 'row', 'grid', 'zones', 'columns', 'free'], cell: [1, 5, 9], tabletCols: [1, 4], fixed: ['s', 'l'], zone: ['start', 'center', 'end'], inline: [true, false],
+    hover: ['lift', 'grow'], press: ['shrink', 'shadow'], speed: ['fast', 'slow'], entrance: ['rise', 'zoom', 'fade'], hoverFill: ['#ffeebb'],
+    weight: ['bold', 'regular'], leading: ['tight', 'loose'], tracking: ['normal', 'wide'], cols: [[1], [1, 1], [2, 1, 1]], gap: [0, 1, 4], pad: [0, 2, 4], padTop: [0, 3], padBottom: [0, 1], padSide: [0, 2], above: [0, 1, 4], below: [2],
     align: ['start', 'center', 'end', 'between'], valign: ['start', 'center', 'end', 'stretch', 'baseline'], reverse: [true, false], keep: [true, false], tone: ['page', 'dark'], fill: ['#123456'],
     ink: ['#ab34cd'], underlineColor: ['#010101'], edgeColor: ['#231065'], underline: [true, false], shadow: [true],
     font: ['system', 'mono'], opacity: [0, 14, 70, 100], menu: [true, false], menuFill: ['#006633'], menuInk: ['#442211'],
@@ -168,10 +231,18 @@ const fb = samples.empty!.make();
   }
 }
 {
-  const example = sections.find(s => s.header)!.make();
+  // Стара шапка з вкладеними групами зберігає розпізнавання та кольори.
+  const example = box({ pad: 1, stick: true, menu: true },
+    box({ layout: 'row', align: 'between' }, box({ layout: 'row' }, image('icon:star'), text('subheading', 'Назва')),
+      box({ layout: 'row' }, button('Про нас'), button('Контакти'))));
   const p = ops.build('Шапка', fb.theme, [example]);
   const id = (p.nodes[ROOT] as BoxNode).children[0]!;
   const header = headerParts(p, p.nodes[id])!;
+  const simple = ops.simplifyHeader(p, id)!;
+  sound(simple, 'спрощення старої шапки');
+  ok(leaves(p) === leaves(simple) && (simple.nodes[id] as BoxNode).children.length === 4 && zoneMenu(simple, simple.nodes[id])?.enabled, 'стара шапка зберегла всі елементи');
+  const custom = ops.setLook(p, header.row.id, 'desktop', { fill: '#ffffff' });
+  ok(!ops.simplifyHeader(custom, id), 'групу з власним тлом не спрощуємо');
   ok(header.enabled && menuFor(p, header.nav)?.section.id === id, 'готове меню на телефоні');
   const previous = ops.setLook(p, id, 'desktop', { menu: undefined });
   ok(headerParts(previous, previous.nodes[id])?.enabled, 'меню раніше збереженої шапки');

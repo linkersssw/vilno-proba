@@ -1,6 +1,7 @@
-import { headerParts, lookOn, ROOT, iconOf, smallWidth, type Align, type BoxNode, type Look, type Node, type Page } from './model';
+import { lanesOf, zoneOf, hasZones, inButtonRow, zoneMenu, headerParts, lookOn, ROOT, iconOf, smallWidth, type Align, type BoxNode, type Look, type Node, type Page } from './model';
 import { layoutOf, parentOf } from './ops';
-import { buttonPaint, colorsAt, elementInk, menuFor } from './appearance';
+import { behind, buttonPaint, colorsAt, elementInk, menuFor } from './appearance';
+import menuCss from './menu.css?inline';
 import { fillVars, fonts, readable, themeCss } from './theme';
 
 type Device = 'desktop' | 'phone';
@@ -61,8 +62,8 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
   const parent = parentOf(page, node.id)!;
   const outer = lookOn(parent, device);
   const top = parent.id === ROOT;
-  const inRow = !top && (outer.layout ?? 'column') === 'row';
-  const inGrid = !top && outer.layout === 'grid';
+  const inRow = !top && (outer.layout === 'row' || outer.layout === 'zones' || inButtonRow(parent, node));
+  const inGrid = !top && (outer.layout === 'grid' || outer.layout === 'free');
   const stretchy = node.kind === 'image' || node.kind === 'line';
   const align = alignOf(page, node, device);
   const css: Css = {};
@@ -86,6 +87,16 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
     if (look.below) css['margin-bottom'] = space(gaps[look.below]!);
   }
 
+  if (!top && look.fixed) {
+    const width = { s: 120, m: 240, l: 420 }[look.fixed];
+    Object.assign(css, { width: width + 'px', 'max-width': '100%', flex: '0 1 auto' });
+  }
+  if (outer.layout === 'free' && look.cell && parent.children.find(id => page.nodes[id]?.look.cell === look.cell) === node.id) {
+    css['grid-column'] = (look.cell - 1) % 3 + 1;
+    css['grid-row'] = Math.ceil(look.cell / 3);
+  }
+  if (look.weight) css['font-weight'] = look.weight === 'bold' ? 700 : 400;
+  if (look.tracking) css['letter-spacing'] = { tight: '-.03em', normal: 'normal', wide: '.06em' }[look.tracking];
   if (look.shadow) css['box-shadow'] = '0 4px 14px #0002';
   if (look.font && (node.kind === 'text' || node.kind === 'button')) css['font-family'] = fonts[look.font].css;
 
@@ -93,9 +104,14 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
     case 'box': {
       if (look.fill) Object.assign(css, fillVars(page.theme, look.fill));
       const layout = look.layout ?? 'column';
-      css.display = layout === 'grid' ? 'grid' : 'flex';
+      css.display = layout === 'free' || layout === 'grid' || layout === 'columns' || layout === 'zones' ? 'grid' : 'flex';
       css.gap = space(gaps[look.gap ?? 2]!);
-      if (layout === 'grid') {
+      if (layout === 'free') {
+        css['grid-template-columns'] = 'repeat(3,minmax(0,1fr))';
+        css['grid-template-rows'] = 'repeat(3,minmax(72px,1fr))';
+        css['align-items'] = look.valign ?? 'center';
+        css['justify-items'] = align;
+      } else if (layout === 'grid') {
         const narrow = smallCols(page, node, device);
         css['grid-template-columns'] = (look.cols ?? [1]).map((col, i) => (narrow[i] ? 'minmax(0, max-content)' : `minmax(0, ${col}fr)`)).join(' ');
         if (narrow.every(Boolean)) css['justify-content'] = align;
@@ -103,6 +119,18 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
         css['justify-items'] = align;
         // Заповнити висоту мають групи, а не фото: інакше фото втратило б свою форму.
         if (look.height) css['align-content'] = look.valign ?? 'center';
+      } else if (layout === 'columns') {
+        const cols = look.cols?.length === 3 || look.cols?.length === 2 ? look.cols : [1, 1];
+        css['grid-template-columns'] = device === 'phone' ? 'minmax(0,1fr)' : cols.map(col => `minmax(0,${col}fr)`).join(' ');
+        css['align-items'] = look.valign ?? 'center';
+      } else if (layout === 'zones') {
+        const menu = device === 'phone' && zoneMenu(page, node)?.enabled;
+        css['grid-template-columns'] = menu ? 'minmax(0,1fr) auto' : device === 'phone' ? 'minmax(0,1fr)' : 'minmax(0,1fr) fit-content(40%) minmax(0,1fr)';
+        css['align-items'] = look.valign ?? 'center';
+        if (menu) {
+          css['--menu-ink'] = readable(look.menuInk ?? colorsAt(page, node, device)['--fg'], colorsAt(page, node, device)['--bg']);
+          css.gap = '8px';
+        }
       } else if (layout === 'row') {
         css['flex-flow'] = look.keep ? 'row nowrap' : 'row wrap';
         css['align-items'] = flexEnd[look.valign ?? 'center'];
@@ -115,8 +143,9 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
       const pad = look.pad ?? (top ? 3 : 0);
       const [up, down, side] = [look.padTop ?? pad, look.padBottom ?? pad, look.padSide ?? pad];
       if (top) {
-        const width = widths[look.width ?? 'normal'];
-        const edge = look.width === 'full' ? '0px' : device === 'phone' ? '20px' : '40px';
+        const width = widths[look.width ?? parent.look.width ?? 'normal'];
+        const margin = parent.look.padSide ?? 2;
+        const edge = !width ? '0px' : (device === 'phone' ? [0, 12, 20, 28, 36] : [0, 24, 40, 64, 96])[margin] + 'px';
         const tall = (step: number) => space(sectionPads[step]! * (device === 'phone' ? .7 : 1));
         css.padding = `${tall(up)} ${width ? `max(${edge}, calc((100% - ${width}px) / 2))` : edge} ${tall(down)}`;
         if (look.divider) css['border-bottom'] = `1px solid ${look.edgeColor ?? 'var(--line)'}`;
@@ -153,8 +182,8 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
       const step = look.textSize ?? roleSize[node.role];
       css['font-size'] = `calc(${textSizes[device][step]}px * var(--size))`;
       css['line-height'] = [1.5, 1.6, 1.5, 1.3, 1.18, 1.1, 1.04][step];
-      if (!inRow && !look.size && (node.role === 'body' || node.role === 'small')) css['max-width'] = '66ch';
-      if (look.ink || look.color) css.color = elementInk(look, colorsAt(page, parent, device));
+      if (!inRow && !look.fixed && !look.size && (node.role === 'body' || node.role === 'small')) css['max-width'] = '66ch';
+      if (look.ink || look.color) css.color = elementInk(look, behind(page, parent, node.id, device));
       // Галочки мають стояти рівним стовпчиком, тому посередині стоїть увесь перелік, а не кожен рядок.
       if (node.list === 'check' && align !== 'start') {
         css['text-align'] = 'left';
@@ -174,12 +203,12 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
       if (look.border) css.border = outline(look);
       if (icon) {
         if (look.plate && look.fill) css.background = look.fill;
-        css.color = elementInk(look, colorsAt(page, parent, device));
+        css.color = elementInk(look, behind(page, parent, node.id, device));
       }
       break;
     }
     case 'button': {
-      const paint = buttonPaint(look, colorsAt(page, parent, device));
+      const paint = buttonPaint(look, behind(page, parent, node.id, device));
       css.background = paint.opacity ? `color-mix(in srgb, ${paint.fill} ${paint.opacity}%, transparent)` : 'transparent';
       css.color = paint.ink;
       css.border = `${paint.border === 'thick' ? 2 : 1}px solid ${paint.border ? paint.edge : 'transparent'}`;
@@ -194,6 +223,7 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
       if (look.border === 'thick') css.height = '2px';
       break;
   }
+  if (look.leading) css['line-height'] = { tight: 1.1, normal: 1.35, loose: 1.7 }[look.leading];
   if (look.hidden) css.display = 'none';
   return css;
 }
@@ -203,7 +233,12 @@ const write = (css: Css) => Object.entries(css).filter(([, value]) => value !== 
 /** Уся розкладка — звичайний CSS. Редактор і готовий сайт беруть той самий, тому виглядають однаково. */
 export function pageCss(page: Page): string {
   const nodes = Object.values(page.nodes).filter(node => node.id !== ROOT && parentOf(page, node.id));
-  const all = (device: Device) => nodes.map(node => `#${node.id}{${write(nodeCss(page, node, device))}}`).join('\n');
+  const all = (device: Device) => nodes.map(node => {
+    const look = lookOn(node, device);
+    const id = '#' + node.id;
+    const css = `${id}{${write(nodeCss(page, node, device))}}`;
+    return css + layoutCss(page, node, device) + effectsCss(page, node, look, device);
+  }).join('\n');
   // Перехід «до секції» зупиняється нижче закріпленої шапки, а не під нею.
   const stop = (device: Device) => {
     const id = stuckId(page, device);
@@ -212,7 +247,72 @@ export function pageCss(page: Page): string {
     const pads = (sectionPads[padTop]! + sectionPads[padBottom]!) * (device === 'phone' ? .7 : 1) * [.75, 1, 1.3][page.theme.space]!;
     return `html{scroll-padding-top:min(${Math.round(pads + 46)}px, 60vh)}\n`;
   };
-  return `${themeCss(page.theme)}@media (min-width:${PHONE_MAX + 1}px){\n${stop('desktop')}${all('desktop')}\n}\n@media (max-width:${PHONE_MAX}px){\n${stop('phone')}${all('phone')}\n}\n`;
+  const settings = page.nodes[ROOT]!.look;
+  const phoneMax = settings.phoneMax ?? PHONE_MAX;
+  const tabletMax = settings.tabletMax ?? 960;
+  const gradient = settings.gradient;
+  const bg = gradient ? `.site{background-image:linear-gradient(155deg,var(--bg),${gradient})}` : '';
+  const menus = nodes.some(node => headerParts(page, node)?.enabled || zoneMenu(page, node)?.enabled) ? menuCss : '';
+  const tablet = nodes.filter(node => node.look.layout === 'grid' && (node.look.tabletCols || (node.look.cols?.length ?? 0) > 2))
+    .map(node => `#${node.id}{grid-template-columns:repeat(${node.look.tabletCols ?? 2},minmax(0,1fr))}`).join('');
+  return `${themeCss(page.theme)}${bg}@media (min-width:${phoneMax + 1}px){\n${stop('desktop')}${all('desktop')}\n}\n@media (max-width:${phoneMax}px){${menus}\n${stop('phone')}${all('phone')}\n}\n@media (min-width:${phoneMax + 1}px) and (max-width:${tabletMax}px){${tablet}}`;
 }
 
 export const isGrid = (node: Node | undefined): node is BoxNode => node?.kind === 'box' && layoutOf(node) === 'grid';
+
+/** Допоміжні рядки й зони не мають власних стилів у дереві. */
+function layoutCss(page: Page, node: Node, device: Device) {
+  if (node.kind !== 'box') return '';
+  const look = lookOn(node, device);
+  const id = '#' + node.id;
+  const align = flexEnd[alignOf(page, node, device)];
+  let css = node.children.some(child => inButtonRow(node, page.nodes[child]!)) ?
+    `${id}>.button-row,${id}>.lane>.button-row{justify-content:${align}}` : '';
+  if (!hasZones(node.look)) return css;
+  const lane = id + '>.lane';
+  // Якщо на телефоні людина обрала звичайний рядок або сітку, зони не займають місця.
+  if (!hasZones(look)) return css + `${lane}{display:contents}`;
+  const visible = shown(page, node, device);
+  for (const zone of lanesOf(node.look)) {
+    const items = visible.filter(child => zoneOf(node, page.nodes[child]!) === zone);
+    const props: Css = look.layout === 'zones'
+      ? { 'justify-content': flexEnd[zone], 'align-items': look.valign ?? 'center',
+          gap: space(gaps[look.gap ?? 2]!), 'flex-flow': look.keep ? 'row nowrap' : 'row wrap', 'grid-column': device === 'desktop' ? { start: 1, center: 2, end: 3 }[zone] : 1 }
+      : { 'flex-direction': 'column', 'align-items': align,
+          'grid-column': device === 'desktop' ? lanesOf(node.look).indexOf(zone) + 1 : 1 };
+    if (look.reverse) props.order = -['start', 'center', 'end'].indexOf(zone);
+    if (device === 'phone' && zoneMenu(page, node)?.enabled && zone === 'end') {
+      if (look.menuFill) Object.assign(props, fillVars(page.theme, look.menuFill));
+      Object.assign(props, { 'grid-column': '1 / -1', 'grid-row': 3, 'flex-flow': 'column nowrap',
+        'align-items': 'stretch', gap: '4px', 'background-color': 'var(--bg)', padding: '6px 12px', 'border-radius': 'var(--round)' });
+    }
+    if (!items.length) props.display = 'none';
+    css += `${lane}[data-zone=${zone}]{${write(props)}}`;
+  }
+  if (look.layout === 'zones' && device === 'desktop' && !visible.some(child => page.nodes[child]?.look.zone === 'center')) {
+    css += `${id}:not([hidden]){grid-template-columns:minmax(0,auto) 0 minmax(0,1fr);column-gap:0}`;
+  }
+  return css;
+}
+
+function effectsCss(page: Page, node: Node, look: Look, device: Device) {
+  const id = '#' + node.id;
+  const duration = look.speed === 'fast' ? 260 : look.speed === 'slow' ? 900 : 520;
+  let css = '';
+  const motion = { lift: 'translate:0 -4px', shrink: 'scale:.96', grow: 'scale:1.035', shadow: 'box-shadow:0 8px 22px #0003' };
+  if (look.entrance) css += `@media(prefers-reduced-motion:no-preference){${id}{animation:appear-${look.entrance} ${duration}ms ease-out both}}`;
+  if (look.hover || look.press || look.hoverFill || look.pressFill) {
+    css += `@media(prefers-reduced-motion:no-preference){${id}{transition:translate .18s,scale .18s,box-shadow .18s}}`;
+    for (const key of ['hover', 'press'] as const) {
+      const effect = look[key];
+      const fill = key === 'hover' ? look.hoverFill : look.pressFill;
+      const selector = key === 'hover' ? `${id}:is(:hover,:focus-visible)` : `${id}:active`;
+      if (effect) css += `@media(prefers-reduced-motion:no-preference){${selector}{${motion[effect]}}}`;
+      if (fill && node.kind === 'button') {
+        const paint = buttonPaint({ ...look, fill, opacity: 100 }, behind(page, parentOf(page, node.id)!, node.id, device));
+        css += `${selector}{background:${fill};color:${paint.ink};filter:none}`;
+      }
+    }
+  }
+  return css;
+}

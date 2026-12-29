@@ -1,37 +1,60 @@
 import { useState, type ReactNode } from 'react';
-import { buttonPaint, colorsAt, elementInk, menuFor } from '../core/appearance';
+import { behind, buttonPaint, colorsAt, elementInk, menuFor } from '../core/appearance';
 import { fonts, readable } from '../core/theme';
 import { pageFrame } from './drag';
 import { alignOf, roleSize, stuckId } from '../core/css';
-import { button, headerParts, href, iconOf, kindName, padSides, roles, ROOT, smallSizes, titleOf, type BoxNode, type Layout, type Look, type Node, type Role, type Step, type Tone } from '../core/model';
-import { evenCols, isTop, parentOf } from '../core/ops';
+import { hasZones, lanesOf, zoneMenu, zoneOf, type Zone, button, headerParts, href, iconOf, kindName, padSides, roles, ROOT, smallSizes, titleOf, type BoxNode, type Layout, type Look, type Node, type Role, type Step, type Tone } from '../core/model';
+import { simplifyHeader, evenCols, isTop, parentOf } from '../core/ops';
 import { Photos } from './Photos';
-import { Check, Choice, Field, Label, More, PhotoInput, Pick } from './controls';
+import { Category, Check, Choice, Field, Label, More, PhotoInput, Pick } from './controls';
 import { Icon } from './Icon';
 import { Icons } from './Icons';
 import { ColorField, ColorGroup, Palette } from './Palette';
-import { add, compact, currentLook, group, hide, patch, resetPhone, select, set, setLook, ungroup, useEditor } from './store';
+import { add, change, undo, note, copyStyle, library, lock, lockedAt, pasteStyle, placeSelection, saveComponent, showPanel, compact, currentLook, group, hide, patch, resetPhone, select, set, setLook, ungroup, useEditor } from './store';
 
-type Tab = 'content' | 'style' | 'layout';
+
 const fontNames = Object.fromEntries(Object.entries(fonts).map(([key, font]) => [key, font.name]));
 const steps = { 0: 'Без', 1: 'S', 2: 'M', 3: 'L', 4: 'XL' };
 const aligns = { start: 'Ліворуч', center: 'Центр', end: 'Праворуч' };
 const corners = { theme: 'Тема', none: 'Прямі', s: 'S', m: 'M', l: 'L' };
-const splits: number[][] = [[1, 2], [2, 1], [1, 3], [3, 1]];
+const splits: number[][] = [[3, 7], [1, 2], [2, 1], [1, 3], [3, 1]];
 
 /** У кожного елемента однаковий поділ на вміст, оформлення й розташування. */
 export function NodePanel() {
-  const { page, selected, device } = useEditor();
-  const [active, setActive] = useState<Tab>('content');
+  const { page, selected, device, extra, style: copied } = useEditor();
   const node = selected ? page.nodes[selected] : undefined;
   if (!node) return <>
     <p className="lead">Виберіть текст, фото або інший елемент на сторінці, щоб змінити його.</p>
-    <button type="button" className="plain" onClick={() => set({ panel: 'tree' })}><Icon name="tree" />Вибрати з переліку</button>
+    <button type="button" className="plain" onClick={() => showPanel('tree')}><Icon name="tree" />Вибрати з переліку</button>
   </>;
   const look = currentLook(node);
   const top = isTop(page, node.id);
   const parent = parentOf(page, node.id)!;
-  const inRow = !top && currentLook(parent).layout === 'row';
+  const inRow = !top && (['row', 'zones'].includes(currentLook(parent).layout ?? '') ||
+    node.kind === 'button' && (look.inline ?? parent.look.layout === 'columns'));
+  const locked = lockedAt(node.id);
+  if (locked) return <>
+    <p className="lead">«{titleOf(page, locked)}» заблоковано.</p>
+    <button type="button" className="plain" onClick={() => lock(locked)}><Icon name="unlock" />Розблокувати</button>
+  </>;
+  const zones = !top && hasZones(parent.look);
+  const ids = [node.id, ...extra];
+  const sameKind = ids.every(id => page.nodes[id]?.kind === node.kind);
+  const canPaste = sameKind && copied?.kind === node.kind;
+  const zone = zoneOf(parent, node);
+  const zoneChoice = zones && <Choice<Zone> label={parent.look.layout === 'zones' ? 'Зона' : 'Колонка'}
+    options={lanesOf(parent.look).length === 2 ? { start: 'Ліва', end: 'Права' } : aligns}
+    value={ids.every(id => zoneOf(parent, page.nodes[id]!) === zone) ? zone : undefined}
+    onChange={placeSelection} />;
+  if (extra.length) return <>
+    <p className="lead">Вибрано елементів — {ids.length}</p>
+    {zoneChoice}
+    <div className="group is-actions">
+      <button type="button" className="plain" onClick={group}><Icon name="out" />Згрупувати</button>
+      {canPaste && <button type="button" className="plain" onClick={pasteStyle}>Застосувати стиль</button>}
+      <button type="button" className="plain" onClick={() => set({ extra: [] })}>Скасувати вибір</button>
+    </div>
+  </>;
   const give = (value: Look, tag?: string) => setLook(node.id, value, tag);
   /** Чи інакше це на телефоні. Якщо так, поруч із назвою є «Як на комп’ютері». */
   const back = (...keys: (keyof Look)[]) => {
@@ -39,31 +62,119 @@ export function NodePanel() {
     return keys.some(key => node.phone && key in node.phone) ? () => resetPhone(node.id, keys) : false;
   };
 
-  const tab = node.kind === 'line' && active === 'content' ? 'style' : active;
-  const colors = colorsAt(page, parent, device);
+  const colors = behind(page, parent, node.id, device);
   const header = headerParts(page, node);
+  const flat = zoneMenu(page, node);
   const menu = menuFor(page, parent);
-  const tabs = { content: 'Вміст', style: 'Вигляд', layout: 'Розташування' };
-  return <>
-    <div className="property-tabs" role="group" aria-label="Налаштування елемента">
-      {(Object.keys(tabs) as Tab[]).map(key => key === 'content' && node.kind === 'line' ? null :
-        <button key={key} type="button" aria-pressed={tab === key} onClick={event => {
-          setActive(key);
-          event.currentTarget.closest('.panel-body')?.scrollTo(0, 0);
-        }}>{tabs[key]}</button>)}
-    </div>
+  const box = node.kind === 'box';
+  const stuck = stuckId(page, device);
+  const free = !top && currentLook(parent).layout === 'free';
+  const hasMenu = header || flat || top && look.layout === 'zones';
+  const buttonStyle = node.kind === 'button' && buttonPaint(look, colors);
+  const inline = node.kind === 'button' && (parent.look.layout === 'columns' || (parent.look.layout ?? 'column') === 'column');
+  const effects = { '': 'Без ефекту', lift: 'Підняти', grow: 'Збільшити', shrink: 'Зменшити', shadow: 'Додати тінь' };
+  return <ColorGroup>
     {look.hidden && <p className="lead is-note"><Icon name="hidden" size={16} /><span>{device === 'phone' ? 'Сховано на телефоні.' : 'Сховано на сторінці.'} <button type="button" className="link" onClick={() => hide(node.id, false)}>Показати</button></span></p>}
-    <ColorGroup key={tab}>
-      {tab === 'content' ? content(node) : tab === 'style' ? style(node) : position(node)}
-    </ColorGroup>
-    {device === 'phone' && tab !== 'content' && <p className="hint device-tip"><Icon name="phone" size={16} />Позначені зміни діють лише на телефоні</p>}
-  </>;
+    {device === 'phone' && <p className="hint device-tip"><Icon name="phone" size={16} />Позначені зміни діють лише на телефоні</p>}
+    {node.kind !== 'line' && !box && <Category title="Вміст" open>{content(node)}</Category>}
+    {hasMenu && <Category title="Меню на телефоні" open={!!header || !!flat}>{navigation()}</Category>}
+    {(box || zones || !inRow || inline) && <Category title={box ? 'Компонування' : 'Розташування'} open>
+      {zoneChoice}
+      {free && <>
+        <Choice label="Місце в секції" value={String(look.cell ?? 0)}
+          options={Object.fromEntries(['↖', '↑', '↗', '←', '●', '→', '↙', '↓', '↘'].map((symbol, i) => [i + 1, symbol]))}
+          titles={Object.fromEntries(['Угорі ліворуч', 'Угорі по центру', 'Угорі праворуч', 'Зліва', 'По центру', 'Справа', 'Унизу ліворуч', 'Унизу по центру', 'Унизу праворуч'].map((title, i) => [i + 1, title]))}
+          onChange={value => give({ cell: Number(value) })} />
+        {look.cell && <button type="button" className="link" onClick={() => give({ cell: undefined })}>Розмістити автоматично</button>}
+      </>}
+      {box && <>
+        {layout(node)}
+        {step('Проміжок', 'gap', 2)}
+      </>}
+      {look.layout !== 'zones' && align()}
+      {box && (look.layout === 'row' || look.layout === 'grid' || hasZones(look) || look.height) && valign()}
+      {inline && <Check label="В один ряд із сусідніми кнопками" value={look.inline ?? parent.look.layout === 'columns'} onChange={inline => give({ inline })} />}
+      {box && !hasZones(look) && order()}
+      {top && !look.height && (!stuck || stuck === node.id) && <Check label={device === 'phone' ? 'Закріпити вгорі на телефоні' : 'Закріпити вгорі'} value={!!look.stick} onChange={stick => give({ stick: device === 'phone' ? stick : stick || undefined })} />}
+    </Category>}
+    <Category title="Розміри й відступи" open={box || node.kind === 'image'}>
+      {top ? <Pick label="Ширина вмісту" value={look.width ?? ''} options={{ '': 'Як на сторінці', narrow: 'Вузько', normal: 'Звичайно', wide: 'Широко', full: 'До країв' }} onChange={width => give({ width: width as Look['width'] || undefined })} /> : size()}
+      {box && <>{height()}{pad(top ? 'Відступ угорі й унизу' : 'Відступ усередині', top ? 3 : 0)}</>}
+      {node.kind === 'button' && pad('Відступ усередині', look.button === 'link' ? 0 : 2)}
+      {!top && node.kind !== 'line' && node.kind !== 'image' && <More title="Фіксована ширина" changed={!!look.fixed}>
+        <Choice label="Розмір" value={look.fixed ?? 'none'} reset={back('fixed')} options={{ none: 'Авто', s: 'S', m: 'M', l: 'L' }} onChange={v => give({ fixed: v === 'none' ? undefined : v })} />
+      </More>}
+      {spacing()}
+    </Category>
+    {(node.kind === 'text' || node.kind === 'button') && <Category title="Типографіка" open={node.kind === 'text'}>
+      {typography(node.kind === 'text' ? roleSize[node.role] : 1)}
+      {node.kind === 'text' ? ink('Колір тексту') : buttonStyle && <ColorField label="Колір тексту" value={look.ink} shown={buttonStyle.ink} onChange={ink => give({ ink }, 'ink')} />}
+    </Category>}
+    {node.kind !== 'text' && <Category title={box ? 'Тло' : node.kind === 'button' ? 'Стиль і заливка' : 'Вигляд'} open>{style(node)}</Category>}
+    {!top && node.kind !== 'line' && node.kind !== 'text' && <Category title="Обведення й кути" badge={look.border ? 'Є рамка' : undefined}>
+      {buttonStyle ? outline(buttonStyle.border, buttonStyle.edge) : outline()}
+      {round({ full: node.kind === 'image' ? 'Коло' : 'Круглі' })}
+    </Category>}
+    <Category title="Ефекти й анімація" badge={look.shadow || look.entrance || look.press || look.hover ? 'Активні' : undefined}>
+      {shadow()}
+      <Choice label="Поява" options={{ none: 'Без', fade: 'Плавно', rise: 'Вгору', zoom: 'Зум' }} value={look.entrance ?? 'none'}
+        onChange={entrance => give({ entrance: entrance === 'none' ? undefined : entrance })} />
+      {look.entrance && <Choice label="Швидкість" options={{ slow: 'Повільно', normal: 'Звично', fast: 'Швидко' }} value={look.speed ?? 'normal'} onChange={speed => give({ speed: speed === 'normal' ? undefined : speed })} />}
+      <div className="pair">
+        <Pick label="Наведення" options={effects} value={look.hover ?? ''} onChange={value => give({ hover: value as Look['hover'] || undefined })} />
+        <Pick label="Натискання" options={effects} value={look.press ?? ''} onChange={value => give({ press: value as Look['press'] || undefined })} />
+      </div>
+      {buttonStyle && <>
+        <ColorField label="Тло при наведенні" value={look.hoverFill} shown={look.hoverFill ?? buttonStyle.fill} onChange={hoverFill => give({ hoverFill }, 'hoverFill')} />
+        <ColorField label="Тло при натисканні" value={look.pressFill} shown={look.pressFill ?? buttonStyle.fill} onChange={pressFill => give({ pressFill }, 'pressFill')} />
+      </>}
+    </Category>
+    <Category title="Стиль і компоненти" badge={node.component ? 'Компонент' : undefined}>
+      <div className="group is-actions">
+        <button type="button" className="plain" onClick={() => copyStyle(node.id)}><Icon name="copy" size={16} />Копіювати стиль</button>
+        {canPaste && <button type="button" className="plain" onClick={pasteStyle}>Застосувати стиль</button>}
+      </div>
+      <ComponentTools node={node} />
+    </Category>
+    <Category title="Додатково">
+      {name(node)}
+      {rest()}
+      {box && inside(node)}
+    </Category>
+  </ColorGroup>;
+
+  function navigation() {
+    const ids = header?.nav.children ?? flat?.items ?? [];
+    const nav = header?.nav ?? node as BoxNode;
+    const enabled = header?.enabled || flat?.enabled;
+    const simple = header && simplifyHeader(page, header.section.id);
+    return <>
+      {simple && <button type="button" className="plain write" onClick={() => {
+        change(simple);
+        note('Шапка без вкладених груп.', { label: 'Повернути', run: undo });
+      }}>Спростити шапку</button>}
+      <Check label="Згортати меню на телефоні" value={look.menu ?? !!(header || flat)} onChange={menu => give({ menu })} />
+      {!header && <p className="hint">Пункти меню розташовані в правій зоні.</p>}
+      <div className="group">
+        <Label text="Пункти меню" />
+        <div className="nav-list">
+          {ids.map(id => <button type="button" key={id} onClick={() => select(id, 'panel')}>{titleOf(page, id)}<Icon name="open" size={16} /></button>)}
+          <button type="button" onClick={() => add(button('Новий пункт', '', { button: 'link' }), { parent: nav.id, index: nav.children.length, zone: header ? undefined : 'end' })}><Icon name="plus" size={18} />Додати пункт</button>
+        </div>
+      </div>
+      {enabled && <More title="Кольори меню" changed={!!look.menuFill || !!look.menuInk}>
+        <ColorField label="Тло меню" value={look.menuFill} shown={look.menuFill ?? colorsAt(page, nav, 'phone')['--bg']} onChange={menuFill => give({ menuFill }, 'menuFill')} />
+        <ColorField label="Значок меню" value={look.menuInk} shown={menuInk(header?.row ?? nav)} onChange={menuInk => give({ menuInk }, 'menuInk')} />
+      </More>}
+    </>;
+  }
 
   function content(item: Node): ReactNode {
     switch (item.kind) {
       case 'button': return <>
         <Field label="Напис на кнопці" value={item.label} onChange={label => patch(item.id, { label }, 'label')} />
         <LinkField value={item.link} must onChange={link => patch(item.id, { link }, 'link')} />
+        {zoneMenu(page, parent)?.items.includes(item.id) && <button type="button" className="link" onClick={() => select(parent.id, 'panel')}>Налаштувати меню шапки</button>}
         {menu && <button type="button" className="link" onClick={() => select(menu.section.id, 'panel')}>Налаштувати меню шапки</button>}
       </>;
       case 'text': return <>
@@ -87,20 +198,7 @@ export function NodePanel() {
         </>}
         <LinkField value={item.link} onChange={link => patch(item.id, { link }, 'link')} />
       </>;
-      case 'box': return <>
-        {header && <>
-          <Check label="Згортати меню на телефоні" value={look.menu !== false} onChange={menu => give({ menu })} />
-          <div className="group">
-            <Label text="Пункти меню" />
-            <div className="nav-list">
-              {header.nav.children.map(id => <button type="button" key={id} onClick={() => select(id, 'panel')}>{titleOf(page, id)}<Icon name="open" size={16} /></button>)}
-              <button type="button" onClick={() => add(button('Новий пункт', '', { button: 'link' }), { parent: header.nav.id, index: header.nav.children.length })}><Icon name="plus" size={18} />Додати пункт</button>
-            </div>
-          </div>
-        </>}
-        {inside(item)}
-        {name(item)}
-      </>;
+      case 'box':
       case 'line': return null;
     }
   }
@@ -108,10 +206,7 @@ export function NodePanel() {
   function style(item: Node): ReactNode {
     switch (item.kind) {
       case 'button': return buttonSettings();
-      case 'text': return <>
-        {ink('Колір тексту')}
-        {typography(roleSize[item.role])}
-      </>;
+      case 'text': return null;
       case 'image': {
         const icon = !!iconOf(item);
         return <>
@@ -120,9 +215,6 @@ export function NodePanel() {
             <Choice label="Тло значка" value={look.plate ? 'plate' : 'none'} options={{ none: 'Без тла', plate: 'Плашка' }} onChange={plate => give({ plate: plate === 'plate' || undefined })} />
             {look.plate && <ColorField label="Колір тла" value={look.fill} shown={look.fill ?? colors['--soft']} onChange={fill => give({ fill }, 'fill')} />}
           </> : look.round !== 'full' && <Choice label="Форма" value={look.ratio ?? 'own'} reset={back('ratio')} options={{ own: 'Своя', square: '1:1', landscape: '4:3', wide: '16:9', portrait: '3:4' }} onChange={ratio => give({ ratio: ratio === 'own' ? undefined : ratio })} />}
-          {size()}
-          {(!icon || look.plate || look.border) && <>{round({ full: 'Коло' })}{outline()}</>}
-          {shadow()}
         </>;
       }
       case 'line': return <>
@@ -131,40 +223,12 @@ export function NodePanel() {
       </>;
       case 'box': return <>
         {background(item)}
-        {header?.enabled && <>
-          <Label text="Меню на телефоні" />
-          <ColorField label="Тло меню" value={look.menuFill} shown={colorsAt(page, header.nav, 'phone')['--bg']} onChange={menuFill => give({ menuFill }, 'menuFill')} />
-          <ColorField label="Значок меню" value={look.menuInk} shown={menuInk(header.row)} onChange={menuInk => give({ menuInk }, 'menuInk')} />
-        </>}
-        {top ? <>
+        {top && <>
           <Check label="Лінія під секцією" value={!!look.divider} onChange={divider => give({ divider: divider || undefined })} />
           {look.divider && edge(colorsAt(page, item, device)['--line'])}
-        </> : <>{outline()}{round({ full: 'Круглі' })}{shadow()}</>}
+        </>}
       </>;
     }
-  }
-
-  function position(item: Node) {
-    const stuck = stuckId(page, device);
-    return <>
-      {item.kind === 'box' ? <>
-        {top && !look.height && (!stuck || stuck === item.id) && <Check label={device === 'phone' ? 'Закріпити вгорі на телефоні' : 'Закріпити вгорі'} value={!!look.stick} onChange={stick => give({ stick: device === 'phone' ? stick : stick || undefined })} />}
-        {layout(item)}
-        {step('Відстань між елементами', 'gap', 2)}
-        {align()}
-        {(look.layout === 'row' || look.layout === 'grid' || look.height) && valign()}
-        {top ? <Choice label="Ширина вмісту" value={look.width ?? 'normal'} options={{ narrow: 'Вузько', normal: 'Звичайно', wide: 'Широко', full: 'До країв' }} onChange={width => give({ width: width === 'normal' ? undefined : width })} /> : size()}
-        {height()}
-        {pad(top ? 'Відступ угорі й унизу' : 'Відступ усередині', top ? 3 : 0)}
-        {order()}
-      </> : <>
-        {item.kind !== 'image' && size()}
-        {align()}
-        {item.kind === 'button' && pad('Відступ усередині', look.button === 'link' ? 0 : 2)}
-      </>}
-      {spacing()}
-      {rest()}
-    </>;
   }
 
   function menuInk(row: BoxNode) {
@@ -182,8 +246,13 @@ export function NodePanel() {
   function typography(usual: number) {
     return <>
       <Pick label="Шрифт" value={look.font ?? ''} options={{ '': 'Як на сторінці', ...fontNames }} onChange={font => give({ font: font as Look['font'] || undefined })} />
+      <Choice label="Насиченість" value={look.weight ?? 'auto'} options={{ auto: 'За стилем', regular: 'Звичайний', bold: 'Жирний' }} onChange={weight => give({ weight: weight === 'auto' ? undefined : weight })} />
       <Choice label="Розмір тексту" value={String(look.textSize ?? usual)} reset={back('textSize')} options={{ 0: 'XS', 1: 'S', 2: 'M', 3: 'L', 4: 'XL', 5: '2XL', 6: '3XL' }}
         onChange={value => give({ textSize: Number(value) === usual && device === 'desktop' ? undefined : Number(value) as Look['textSize'] })} />
+      <div className="pair">
+        <Pick label="Між рядками" value={look.leading ?? ''} options={{ '': 'Авто', tight: 'Щільно', normal: 'Звично', loose: 'Вільно' }} onChange={v => give({ leading: v as Look['leading'] || undefined })} />
+        <Pick label="Між літерами" value={look.tracking ?? ''} options={{ '': 'Авто', tight: 'Щільно', normal: 'Звично', wide: 'Широко' }} onChange={v => give({ tracking: v as Look['tracking'] || undefined })} />
+      </div>
     </>;
   }
 
@@ -198,7 +267,6 @@ export function NodePanel() {
           <span data-style={key}>{styles[key]}</span>
         </button>)}
       </div>
-      <ColorField label="Колір тексту" value={look.ink} shown={paint.ink} onChange={ink => give({ ink }, 'ink')} />
       <ColorField label="Колір тла" value={look.fill} shown={paint.fill} onChange={fill => give({ fill, opacity: !paint.opacity && fill ? 100 : look.opacity }, 'fill')} />
       <div className="opacity">
         <label>Прозорість тла <span>{100 - paint.opacity}%</span>
@@ -208,9 +276,6 @@ export function NodePanel() {
       </div>
       <Check label="Підкреслення" value={paint.underline} onChange={underline => give({ underline })} />
       {paint.underline && <ColorField label="Колір підкреслення" value={look.underlineColor} shown={look.underlineColor ?? paint.ink} onChange={underlineColor => give({ underlineColor }, 'underlineColor')} />}
-      <More title="Шрифт і розмір тексту" changed={!!look.font || look.textSize !== undefined}>{typography(1)}</More>
-      <More title="Рамка й кути" changed={!!paint.border || !!look.round}>{outline(paint.border, paint.edge)}{round({ full: 'Круглі' })}</More>
-      {shadow()}
     </>;
   }
 
@@ -283,8 +348,8 @@ export function NodePanel() {
       ...(icon ? {} : { p25: '¼', p50: '½', p75: '¾', full: inRow && !wide ? 'Решта' : 'Уся' }),
     };
     const now = typeof look.size === 'number' ? `p${look.size}` : look.size;
-    return <Choice label={kind === 'image' ? 'Розмір' : 'Ширина'} value={now && now in options ? now : natural} reset={back('size')} options={options}
-      onChange={value => give({ size: value === natural ? undefined : value in smallSizes || value === 'fit' || value === 'full' ? value as Look['size'] : Number(value.slice(1)) as Look['size'] })} />;
+    return <Choice label={kind === 'image' ? 'Розмір' : 'Ширина'} value={look.fixed ? undefined : now && now in options ? now : natural} reset={back('size')} options={options}
+      onChange={value => give({ fixed: undefined, size: value === natural ? undefined : value in smallSizes || value === 'fit' || value === 'full' ? value as Look['size'] : Number(value.slice(1)) as Look['size'] })} />;
   }
 
   function height() {
@@ -300,12 +365,13 @@ export function NodePanel() {
     return <Check label={device === 'phone' ? 'Зворотний порядок на телефоні' : 'Зворотний порядок'} value={!!look.reverse} onChange={reverse => give({ reverse: device === 'phone' ? reverse : reverse || undefined })} />;
   }
 
-  function name(item: BoxNode) {
+  function name(item: Node) {
     return <Field label="Назва для себе" value={item.name ?? ''} hint={titleOf(page, item.id)} note="Відвідувачі її не бачать." onChange={value => patch(item.id, { name: value || undefined }, 'name')} />;
   }
 
   function rest() {
     return <>
+      <button type="button" className="link" onClick={() => lock(node!.id)}>Заблокувати елемент</button>
       <Check label={device === 'phone' ? 'Сховати на телефоні' : 'Сховати'} value={!!look.hidden} onChange={hidden => hide(node!.id, hidden)} />
       {!top && (
         <div className="group is-actions">
@@ -320,10 +386,20 @@ export function NodePanel() {
     const now = look.layout ?? 'column';
     const cols = look.cols ?? [1];
     return <>
-      <Choice label="Розташування" value={now} reset={back('layout', 'cols')} options={{ column: <><Bars kind="column" />Стовпчик</>, row: <><Bars kind="row" />Рядок</>, grid: <><Bars kind="grid" />Сітка</> }}
-        onChange={(next: Layout) => give({ layout: next, ...(look.valign === 'stretch' || look.valign === 'baseline' ? { valign: undefined } : {}), ...(next === 'grid' && !(item.look.cols && item.look.cols.length > 1) ? { cols: evenCols(Math.min(3, Math.max(2, item.children.length))) } : {}) })} />
+      <Choice label="Розташування" value={now} reset={back('layout', 'cols')} options={{ column: <><Bars kind="column" />Стовпчик</>, row: <><Bars kind="row" />Рядок</>, grid: <><Bars kind="grid" />Сітка</>,
+        ...(device === 'desktop' || item.look.layout === 'zones' ? { zones: <><Bars kind="zones" />Зони</> } : {}),
+        ...(device === 'desktop' || item.look.layout === 'columns' ? { columns: <><Bars kind="columns" />Колонки</> } : {}),
+        ...(device === 'desktop' ? { free: <><Bars kind="free" />Вільно</> } : {}) }}
+        onChange={(next: Layout) => give({ layout: next, ...(look.valign === 'stretch' || look.valign === 'baseline' ? { valign: undefined } : {}), ...(next === 'columns' && ![2, 3].includes(cols.length) ? { cols: [1, 1] } : {}), ...(next === 'grid' && !(item.look.cols && item.look.cols.length > 1) ? { cols: evenCols(Math.min(3, Math.max(2, item.children.length))) } : {}) })} />
+      {now === 'free' && <p className="hint">Перетягніть елемент в одну з дев’яти позицій. На телефоні елементи стануть у стовпчик.</p>}
+      {now === 'columns' && (device === 'phone' ? <p className="hint">На телефоні колонки стають одна під одною.</p> : <>
+        <Choice label="Кількість колонок" value={String(cols.length)} options={{ 2: 'Дві', 3: 'Три' }} onChange={count => give({ cols: evenCols(Number(count)) })} />
+        {cols.length === 2 && <Choice label="Пропорції" value={cols.join(':')} options={{ '1:1': '1:1', '1:2': '1:2', '2:1': '2:1', '3:7': '3:7', '7:3': '7:3', '3:2': '3:2' }} onChange={split => give({ cols: split.split(':').map(Number) })} />}
+      </>)}
+      {now === 'zones' && <p className="hint">Виберіть елемент і вкажіть його зону або перетягніть у потрібну частину.</p>}
       {now === 'row' && <Choice label="Коли тісно" value={look.keep ? 'keep' : 'wrap'} reset={back('keep')} options={{ wrap: 'Переносити', keep: 'Тримати в ряд' }} onChange={value => give({ keep: value === 'keep' || (device === 'phone' ? false : undefined) })} />}
       {now === 'grid' && <>
+        {device === 'desktop' && <Pick label="Стовпчики на планшеті" value={String(look.tabletCols ?? '')} options={{ '': 'Автоматично', 1: 'Один', 2: 'Два', 3: 'Три', 4: 'Чотири' }} onChange={n => give({ tabletCols: n ? Number(n) as Look['tabletCols'] : undefined })} />}
         <Choice label="Стовпчиків" value={String(cols.length)} reset={back('cols')} options={{ 1: '1', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6' }} onChange={count => give({ cols: evenCols(Number(count)) })} />
         {cols.length === 2 && <Choice label="Ширина стовпчиків" value={cols.join(':')} reset={back('cols')} options={{ '1:1': '1:1', ...Object.fromEntries(splits.map(split => [split.join(':'), split.join(':')])) } as Record<string, string>} onChange={split => give({ cols: split.split(':').map(Number) })} />}
       </>}
@@ -395,3 +471,21 @@ function PhotoButton({ label, onPick }: { label: string; onPick: (src: string) =
 }
 
 const Bars = ({ kind }: { kind: Layout }) => <span className="bars" data-kind={kind} aria-hidden="true"><i /><i /><i />{kind === 'grid' && <i />}</span>;
+
+function ComponentTools({ node }: { node: Node }) {
+  const { page } = useEditor();
+  const saved = library().find(item => item.tree.node.component === node.component);
+  const [name, rename] = useState(saved?.name ?? titleOf(page, node.id));
+  return <>
+    <Field label="Назва в бібліотеці" value={name} onChange={rename} />
+    <div className="group is-actions">
+      <button type="button" className="plain" disabled={!name.trim()} onClick={() => saveComponent(node.id, name.trim())}>
+        <Icon name="component" size={16} />{saved ? 'Зберегти як новий' : 'Зберегти в «Мої блоки»'}
+      </button>
+      {saved && <button type="button" className="plain" disabled={!name.trim()} onClick={() => {
+        if (confirm('Замінити вміст усіх незаблокованих пов’язаних копій у цьому браузері? Місцеві зміни копій буде втрачено. На інших сторінках цю дію не можна скасувати.')) saveComponent(node.id, name.trim(), true);
+      }}>Оновити всі копії</button>}
+      {node.component && <button type="button" className="plain" onClick={() => patch(node.id, { component: undefined })}>Від’єднати копію</button>}
+    </div>
+  </>;
+}

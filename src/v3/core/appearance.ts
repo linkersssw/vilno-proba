@@ -1,4 +1,4 @@
-import { headerParts, ROOT, type BoxNode, type Look, type Page } from './model';
+import { zoneMenu, headerParts, ROOT, type BoxNode, type Look, type Page } from './model';
 import { parentOf } from './ops';
 import { fillVars, mix, palette, readable } from './theme';
 
@@ -18,6 +18,12 @@ export function colorsAt(page: Page, box: BoxNode | undefined, device: 'desktop'
     if (at.look.tone) return colors[at.look.tone];
   }
   return colors.page;
+}
+
+export function behind(page: Page, parent: BoxNode, id: string, device: 'desktop' | 'phone') {
+  const menu = device === 'phone' && parent.look.menuFill && zoneMenu(page, parent);
+  return menu && menu.enabled && menu.items.includes(id)
+    ? fillVars(page.theme, parent.look.menuFill!) : colorsAt(page, parent, device);
 }
 
 type Colors = ReturnType<typeof colorsAt>;

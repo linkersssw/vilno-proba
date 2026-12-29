@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { addPhoto } from './assets';
 import { Icon } from './Icon';
 import { note } from './store';
@@ -41,7 +41,17 @@ export function Field({ label, value, hint, note, onChange }: { label: string; v
   );
 }
 
-/** Згорнуте пам’ятає, відкрите воно чи ні, поки людина ходить між елементами: хто раз розгорнув, тому воно потрібне. */
+export function Category({ title, children, open = false, badge }: { title: string; children: ReactNode; open?: boolean; badge?: string }) {
+  const [show, toggle] = useState(open);
+  return <section className="category">
+    <button type="button" className="category-title" aria-expanded={show} onClick={() => toggle(!show)}>
+      <Icon name="open" size={15} />{title}{badge && <span>{badge}</span>}
+    </button>
+    {show && <div className="category-body">{children}</div>}
+  </section>;
+}
+
+/** Дрібні налаштування лишаються відкритими, поки людина ходить між елементами. */
 const unfolded = new Set<string>();
 export function More({ title = 'Ще', changed, children }: { title?: string; changed: boolean; children: ReactNode }) {
   return (

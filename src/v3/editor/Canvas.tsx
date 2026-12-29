@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { pageCss, stuckId } from '../core/css';
-import { image, ROOT, type ImageNode } from '../core/model';
+import { image, photosOf, ROOT, type ImageNode } from '../core/model';
 import baseCss from '../core/page.css?inline';
 import { PageView, type EditParts } from '../core/View';
-import { isInside } from '../core/ops';
+import { isInside, setPhotos } from '../core/ops';
 import { addPhoto, photoUrl, usePhotos } from './assets';
 import { Bar } from './Bar';
 import canvasCss from './canvas.css?inline';
@@ -15,7 +15,7 @@ import { Icon } from './Icon';
 import { Overlay } from './Overlay';
 import { EditLabel, EditText } from './RichText';
 import { addSlides } from './Photos';
-import { add, compact, get, note, onKey, pickAt, pickDeeper, select, set, useEditor } from './store';
+import { add, change, lockedAt, toggleSelection, compact, get, note, onKey, pickAt, pickDeeper, select, set, useEditor } from './store';
 
 /** Порожнє фото саме пропонує себе заповнити. Повз кнопку його, як і все інше, просто вибирають. */
 const NoImage = ({ node }: { node: ImageNode }) => <label className="pick-photo"><Icon name="image" size={24} /><span>Вибрати фото</span><PhotoInput multiple onPick={sources => addSlides(node.id, sources)} /></label>;
@@ -28,8 +28,8 @@ const DESKTOP = 1200;
 
 /** Жива сторінка в рамці. Усе редакторське малює Overlay поверх, тому сама сторінка така, як у відвідувача. */
 export function Canvas() {
-  const { page, slide, device, sample, reveal, selected, target, menu, panelOpen, panel, note: message } = useEditor();
-  const inspected = panelOpen && panel === 'node' && selected ? page.nodes[selected] : undefined;
+  const { page, slide, device, sample, reveal, selected, target, menu, tablet, note: message } = useEditor();
+  const inspected = selected ? page.nodes[selected] : undefined;
   usePhotos();
   const [doc, setDoc] = useState<Document | null>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -40,7 +40,7 @@ export function Canvas() {
     watch.observe(stage.current!);
     return () => watch.disconnect();
   }, []);
-  const width = device === 'phone' ? Math.min(390, room.width) : Math.max(room.width, DESKTOP);
+  const width = device === 'phone' ? Math.min(390, room.width) : tablet ? 820 : Math.max(room.width, DESKTOP);
   const scale = Math.min(1, room.width / width);
   const height = device === 'phone' ? Math.min(844, room.height) : room.height / scale;
 
@@ -121,14 +121,41 @@ export function Canvas() {
     if ((event.target as Element).closest('.carousel button')) return;
     if ((event.target as Element).closest('a')) event.preventDefault();
     const id = pickAt(idAt(event.target));
+    if (id && event.shiftKey) { event.preventDefault(); toggleSelection(id); return; }
     select(id, (doc?.activeElement as HTMLElement)?.isContentEditable ? 'typing' : 'canvas');
   }
   function deeper(event: MouseEvent) {
     const id = idAt(event.target);
-    if (id && get().page.nodes[id]?.kind === 'box') pickDeeper(id);
+    if (!id || lockedAt(id)) return;
+    const node = get().page.nodes[id];
+    if (node?.kind === 'box') pickDeeper(id);
+    if (node?.kind === 'image' && node.src && !(event.target as Element).closest('button')) {
+      const file = document.createElement('input');
+      file.type = 'file';
+      file.accept = 'image/*';
+      const index = get().slide?.id === id ? get().slide!.index : 0;
+      file.onchange = async () => {
+        if (!file.files?.[0]) return;
+        try {
+          const src = await addPhoto(file.files[0]);
+          const { page } = get();
+          const item = page.nodes[id];
+          if (item?.kind !== 'image') return;
+          const photos = photosOf(item);
+          photos[index] = { src, alt: '', focus: [50, 50] };
+          change(setPhotos(page, id, photos));
+        } catch { note('Не вдалося замінити фото.'); }
+      };
+      file.click();
+    }
   }
   /** Клацнули не в текст. Браузер поставив би курсор у найближчий, і Delete стирав би літери, а не вибране. */
   function leaveText(event: MouseEvent) {
+    if (event.shiftKey && get().selected !== idAt(event.target)) {
+      event.preventDefault();
+      (doc?.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
     if ((event.target as Element).closest('[contenteditable]')) {
       // Перший дотик відкриває налаштування, наступний ставить курсор у текст.
       if (compact.matches && idAt(event.target) !== get().selected) {
@@ -147,7 +174,7 @@ export function Canvas() {
     if ((event.target as Element).closest('.carousel, .menu-toggle')) return;
     const id = pickAt(idAt(event.target));
     const node = id ? get().page.nodes[id] : undefined;
-    if (!node || event.pointerType !== 'mouse' || (event.target as Element).closest('[contenteditable]')) return;
+    if (!node || event.shiftKey || lockedAt(node.id) || event.pointerType !== 'mouse' || (event.target as Element).closest('[contenteditable]')) return;
     // Тло групи тягнеться, лише коли групу вже вибрано: інакше секції їздили б від випадкового руху.
     if (node.kind === 'box' && get().selected !== id) return;
     startDrag(event.nativeEvent, { move: node.id });
@@ -157,7 +184,7 @@ export function Canvas() {
     <main className="work">
       <Bar />
       <div className="stage" ref={stage} onClick={event => { if (event.target === event.currentTarget) select(null); }}>
-        <div className="page-frame" data-device={device} style={{ width: width * scale, height: height * scale }}>
+        <div className="page-frame" data-device={tablet ? 'tablet' : device} style={{ width: width * scale, height: height * scale }}>
           <iframe title="Ваша сторінка" srcDoc={BLANK} style={{ width, height, scale: String(scale) }} onLoad={event => setDoc(event.currentTarget.contentDocument)} />
           {doc && createPortal(<><style>{fontCss + baseCss + canvasCss}</style><style>{css}</style></>, doc.head)}
           {doc && createPortal(

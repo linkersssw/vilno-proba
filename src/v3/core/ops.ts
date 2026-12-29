@@ -1,11 +1,11 @@
 import { fonts } from './theme';
-import { flowOf, hex, lookOn, naturalOnPhone, newId, ROOT, smallWidth, type FontKey, type Slide, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
+import { orderedChildren, headerParts, hasZones, lanesOf, zoneOf, zones, type Zone, flowOf, hex, lookOn, naturalOnPhone, newId, ROOT, smallWidth, type FontKey, type Slide, type BoxNode, type Look, type Node, type Page, type Tree } from './model';
 
 /* Дії над деревом. Кожна бере сторінку й повертає нову, стару не міняє: на цьому тримається «Скасувати». */
 
 export type Side = 'top' | 'bottom' | 'left' | 'right';
 /** Куди покласти: на номер у групі або впритул до елемента з якогось боку. */
-export type Place = { parent: string; index: number } | { beside: string; side: Side; device?: 'phone' | 'desktop' };
+export type Place = ({ parent: string; index: number } | { beside: string; side: Side; device?: 'phone' | 'desktop' }) & { zone?: Zone; cell?: number };
 
 const MAX_COLS = 6;
 /** Більше чотирьох у ряд саме не росте: далі елементи переходять у новий ряд. */
@@ -71,11 +71,11 @@ export function resetPhone(page: Page, id: string, keys: readonly (keyof Look)[]
 }
 
 /** Частини дерева отримують нові номери, а посилання між ними йдуть слідом. */
-export function plant(tree: Tree): { id: string; nodes: Record<string, Node> } {
+export function plant(tree: Tree, rootId?: string): { id: string; nodes: Record<string, Node> } {
   const nodes: Record<string, Node> = {};
   const keys = new Map<string, string>();
   const grow = (part: Tree): string => {
-    const id = newId();
+    const id = part === tree && rootId ? rootId : newId();
     if (part.key) keys.set(part.key, id);
     const children = part.children.map(grow);
     const copy = structuredClone(part.node);
@@ -123,11 +123,13 @@ export function besideChild(parent: BoxNode, id: string, device: 'desktop' | 'ph
 }
 
 /** Місце збоку перетворює на номер у групі. Якщо напрямок групи інший, загортає сусіда в нову. small — кладуть маленьке фото. */
-function settle(page: Page, place: Place, small: boolean): { page: Page; parent: string; index: number } | null {
+interface Spot { page: Page; parent: string; index: number; zone?: Zone; cell?: number; inline?: boolean }
+
+function settle(page: Page, place: Place, item: Node): Spot | null {
   if ('parent' in place) {
     const parent = page.nodes[place.parent];
     if (parent?.kind !== 'box') return null;
-    return { page, parent: parent.id, index: Math.max(0, Math.min(place.index, parent.children.length)) };
+    return { page, parent: parent.id, zone: place.zone, cell: place.cell, index: Math.max(0, Math.min(place.index, parent.children.length)) };
   }
   const parent = parentOf(page, place.beside);
   if (!parent) return null;
@@ -135,12 +137,24 @@ function settle(page: Page, place: Place, small: boolean): { page: Page; parent:
   const after = place.side === 'bottom' || place.side === 'right';
   const device = place.device ?? 'desktop';
   const layout = device === 'phone' ? flowOf(parent, device) : layoutOf(parent);
+  const neighbor = page.nodes[place.beside]!;
+  const side = besideChild(parent, place.beside, device, after);
+  const sameButtons = item.kind === 'button' && neighbor.kind === 'button';
+  if (hasZones(parent.look) || (layout === 'column' && sameButtons && device === 'desktop')) {
+    const join = sameButtons && parent.look.layout !== 'zones';
+    const next = join ? setLook(page, neighbor.id, 'desktop', { inline: across }) : page;
+    return { page: next, ...side, zone: place.zone ?? zoneOf(parent, neighbor), inline: join ? across : undefined };
+  }
+  if (layout === 'free') return { page, ...side };
   if (parent.id === ROOT || across === (layout !== 'column')) {
     return { page, ...besideChild(parent, place.beside, device, after) };
   }
   // Маленькому фото рівний стовпчик завеликий: воно стає в рядок із текстом і тримається поруч і на телефоні.
-  const row = small || smallWidth(page.nodes[place.beside], device);
+  const row = smallWidth(item, device) || smallWidth(page.nodes[place.beside], device);
   const look: Look = !across ? { layout: 'column' } : row ? { layout: 'row', keep: true, valign: 'center' } : { layout: 'grid', cols: [1] };
+  if (parent.children.length === 1 && layout === 'column' && across && device === 'desktop') {
+    return { page: setLook(page, parent.id, 'desktop', look), ...side };
+  }
   const wrap: BoxNode = { id: newId(), kind: 'box', look, children: [place.beside] };
   return { page: put(page, wrap, swapChild(parent, place.beside, wrap.id)), parent: wrap.id, index: after ? 1 : 0 };
 }
@@ -154,11 +168,28 @@ function asSection(page: Page, id: string): { page: Page; id: string } {
   return { page: put(page, wrap), id: wrap.id };
 }
 
+function position(page: Page, id: string, spot: Spot): Page {
+  const parent = page.nodes[spot.parent] as BoxNode;
+  const item = page.nodes[id]!;
+  const change: Look = {};
+  if (hasZones(parent.look)) {
+    const lanes = lanesOf(parent.look);
+    const index = parent.children.filter(child => child !== id).length;
+    const auto = parent.look.layout === 'zones' && item.kind === 'button' ? 'end'
+      : parent.look.layout === 'columns' ? lanes[index % lanes.length] : 'start';
+    change.zone = spot.zone ?? item.look.zone ?? auto;
+  }
+  if (spot.cell && parent.look.layout === 'free') return placeInCell(page, parent, id, spot.cell);
+  if (spot.inline !== undefined) change.inline = spot.inline;
+  return Object.keys(change).length ? setLook(page, id, 'desktop', change) : page;
+}
+
 export function insert(page: Page, place: Place, tree: Tree): { page: Page; id: string } | null {
-  const spot = settle(page, place, !!smallWidth({ ...tree.node, id: '' } as Node, 'desktop'));
+  const spot = settle(page, place, { ...tree.node, id: '' } as Node);
   if (!spot) return null;
   const part = plant(tree);
   let next: Page = { ...spot.page, nodes: { ...spot.page.nodes, ...part.nodes } };
+  next = position(next, part.id, spot);
   let top = part.id;
   if (spot.parent === ROOT) ({ page: next, id: top } = asSection(next, top));
   return { page: put(next, withChild(next.nodes[spot.parent] as BoxNode, spot.index, top)), id: part.id };
@@ -181,14 +212,14 @@ export function move(page: Page, id: string, place: Place): Page | null {
   const target = 'parent' in place ? place.parent : place.beside;
   const old = parentOf(page, id);
   if (!old || isInside(page, target, id)) return null;
-  const spot = settle(page, place, !!smallWidth(page.nodes[id], 'desktop'));
+  const spot = settle(page, place, page.nodes[id]!);
   if (!spot) return null;
-  let next = spot.page;
+  let next = position(spot.page, id, spot);
   const from = parentOf(next, id)!;
   const at = from.children.indexOf(id);
   if (from.id === spot.parent) {
     const to = at < spot.index ? spot.index - 1 : spot.index;
-    if (to === at) return null;
+    if (to === at) return next === page ? null : next;
     const children = from.children.toSpliced(at, 1).toSpliced(to, 0, id);
     // Ширина стовпчика їде разом зі своїм елементом.
     const cols = from.look.cols;
@@ -203,7 +234,7 @@ export function move(page: Page, id: string, place: Place): Page | null {
 }
 
 const structural = new Set(['layout', 'cols', 'gap', 'align', 'valign', 'reverse', 'keep']);
-const isBare = (box: BoxNode) => !box.name && !box.photo && !box.phone && Object.keys(box.look).every(key => structural.has(key));
+const isBare = (box: BoxNode) => !box.component && !box.locked && !box.name && !box.photo && !box.phone && Object.keys(box.look).every(key => structural.has(key));
 
 /** Після перенесення не лишаємо по собі порожніх і зайвих груп. Групу з власним виглядом не чіпаємо. */
 function tidy(page: Page, id: string): Page {
@@ -220,6 +251,12 @@ function tidy(page: Page, id: string): Page {
 export function stepPlace(page: Page, id: string, step: -1 | 1): Place | null {
   const parent = parentOf(page, id);
   if (!parent) return null;
+  if (hasZones(parent.look)) {
+    const ids = orderedChildren(page, parent);
+    const other = ids[ids.indexOf(id) + step];
+    if (!other) return null;
+    return { parent: parent.id, index: parent.children.indexOf(other) + (step > 0 ? 1 : 0), zone: zoneOf(parent, page.nodes[other]!) };
+  }
   const at = parent.children.indexOf(id);
   return parent.children[at + step] ? { parent: parent.id, index: step > 0 ? at + 2 : at - 1 } : null;
 }
@@ -232,8 +269,7 @@ export function duplicate(page: Page, id: string, device: 'desktop' | 'phone' = 
 export function wrap(page: Page, id: string): { page: Page; id: string } | null {
   const parent = parentOf(page, id);
   if (!parent || parent.id === ROOT) return null;
-  const group: BoxNode = { id: newId(), kind: 'box', look: { layout: 'column' }, children: [id] };
-  return { page: put(page, group, swapChild(parent, id, group.id)), id: group.id };
+  return groupNodes(page, [id]);
 }
 
 export function unwrap(page: Page, id: string): Page | null {
@@ -243,7 +279,11 @@ export function unwrap(page: Page, id: string): Page | null {
   const at = parent.children.indexOf(id);
   let box: BoxNode = withoutChild(parent, id);
   node.children.forEach((child, i) => { box = withChild(box, at + i, child); });
-  const next = put(page, box);
+  const children = hasZones(parent.look) ? node.children.map(child => {
+    const item = page.nodes[child]!;
+    return { ...item, look: { ...item.look, zone: zoneOf(parent, node) } };
+  }) : [];
+  const next = put(page, box, ...children);
   delete next.nodes[id];
   return next;
 }
@@ -269,9 +309,12 @@ const kinds = new Set(['box', 'text', 'image', 'button', 'line']);
 
 const steps = [0, 1, 2, 3, 4];
 const flags = [true, false];
-const colors = ['fill', 'ink', 'edgeColor', 'underlineColor', 'menuFill', 'menuInk'] as const;
+const colors = ['gradient', 'hoverFill', 'pressFill', 'fill', 'ink', 'edgeColor', 'underlineColor', 'menuFill', 'menuInk'] as const;
 const allowed: { [K in Exclude<keyof Look, 'cols' | 'opacity' | typeof colors[number]>]-?: readonly Look[K][] } = {
-  layout: ['column', 'row', 'grid'], gap: steps as Look['gap'][], pad: steps as Look['pad'][], padTop: steps as Look['pad'][], padBottom: steps as Look['pad'][], padSide: steps as Look['pad'][],
+  zone: zones, inline: flags, weight: ['regular', 'bold'], leading: ['tight', 'normal', 'loose'], tracking: ['tight', 'normal', 'wide'],
+  hover: ['lift', 'grow', 'shrink', 'shadow'], press: ['lift', 'grow', 'shrink', 'shadow'], entrance: ['rise', 'zoom', 'fade'], speed: ['slow', 'fast'],
+  cell: [1, 2, 3, 4, 5, 6, 7, 8, 9], phoneMax: [560, 640, 720], tabletMax: [900, 960, 1080], tabletCols: [1, 2, 3, 4], fixed: ['s', 'm', 'l'],
+  layout: ['column', 'row', 'grid', 'zones', 'columns', 'free'], gap: steps as Look['gap'][], pad: steps as Look['pad'][], padTop: steps as Look['pad'][], padBottom: steps as Look['pad'][], padSide: steps as Look['pad'][],
   above: steps as Look['pad'][], below: steps as Look['pad'][], align: ['start', 'center', 'end', 'between'], valign: ['start', 'center', 'end', 'stretch', 'baseline'],
   reverse: flags, keep: flags, tone: ['page', 'tint', 'accent', 'dark'], border: [true, false, 'thick'], stroke: ['ink', 'accent'], round: ['none', 's', 'm', 'l', 'full'], divider: flags, stick: flags,
   width: ['narrow', 'normal', 'wide', 'full'], height: ['half', 'screen'], size: [25, 50, 75, 'fit', 'full', 's', 'm', 'l', 'xl'], textSize: [0, 1, 2, 3, 4, 5, 6], color: ['muted', 'accent'],
@@ -301,6 +344,9 @@ export function repair(raw: unknown, fallback: Page): Page {
     const old = saved.nodes![id];
     if (!old || nodes[id] || !kinds.has(old.kind)) return false;
     const node: Node = { ...old, look: clean(old.look) };
+    if (node.locked !== true) delete node.locked;
+    if (typeof node.name !== 'string') delete node.name;
+    if (typeof node.component !== 'string' || !/^n[a-f0-9]{9}$/.test(node.component)) delete node.component;
     if (old.phone) node.phone = clean(old.phone, true);
     if (node.kind === 'image' && typeof node.src !== 'string') node.src = '';
     if (node.kind === 'text' && node.list && !['bullet', 'number', 'check'].includes(node.list)) delete node.list;
@@ -331,4 +377,105 @@ export function build(title: string, theme: Page['theme'], sections: Tree[]): Pa
   const all = plant({ node: { kind: 'box', look: {} }, children: sections });
   const { [all.id]: root, ...nodes } = all.nodes;
   return { version: 1, title, theme, nodes: { [ROOT]: { ...root!, id: ROOT } as BoxNode, ...nodes } };
+}
+
+/** Розподіляємо наявний вміст, коли людина вперше обирає зони. */
+export function arrange(page: Page, id: string, change: Look): Page {
+  const node = page.nodes[id];
+  if (node?.kind !== 'box') return page;
+  const next = setLook(page, id, 'desktop', change);
+  const box = next.nodes[id] as BoxNode;
+  if (!hasZones(box.look)) return next;
+  const lanes = lanesOf(box.look);
+  return put(next, ...box.children.map((child, i) => {
+    const item = next.nodes[child]!;
+    const old = item.look.zone;
+    const zone = old && lanes.includes(old) ? old : box.look.layout === 'zones'
+      ? item.kind === 'button' ? 'end' : 'start'
+      : lanes[Math.floor(i * lanes.length / box.children.length)];
+    return old === zone ? item : { ...item, look: { ...item.look, zone } };
+  }));
+}
+
+export function groupNodes(page: Page, ids: string[]): { page: Page; id: string } | null {
+  const parent = ids.length && parentOf(page, ids[0]!);
+  if (!parent || parent.id === ROOT) return null;
+  const children = orderedChildren(page, parent).filter(id => ids.includes(id));
+  if (children.length !== ids.length) return null;
+  const first = page.nodes[children[0]!]!;
+  const row = ids.length > 1 && (['row', 'zones'].includes(layoutOf(parent)) || children.every(id => page.nodes[id]?.kind === 'button'));
+  const look: Look = { layout: row ? 'row' : 'column' };
+  if (hasZones(parent.look)) look.zone = zoneOf(parent, first);
+  const group: BoxNode = { id: newId(), kind: 'box', look, children, name: ids.length > 1 ? 'Група' : undefined };
+  const rest = children.slice(1).reduce(withoutChild, parent);
+  return { page: put(page, group, swapChild(rest, first.id, group.id)), id: group.id };
+}
+
+export function setButtonRow(page: Page, id: string, inline: boolean) {
+  const parent = parentOf(page, id);
+  if (!parent || page.nodes[id]?.kind !== 'button') return page;
+  const zone = zoneOf(parent, page.nodes[id]!);
+  const ids = parent.children.filter(child => !hasZones(parent.look) || zoneOf(parent, page.nodes[child]!) === zone);
+  const index = ids.indexOf(id);
+  let next = setLook(page, id, 'desktop', { inline });
+  if (inline) for (const at of [index - 1, index + 1]) {
+    const other = ids[at];
+    if (other && page.nodes[other]?.kind === 'button') next = setLook(next, other, 'desktop', { inline });
+  }
+  return next;
+}
+
+export function applyStyle(page: Page, id: string, style: Look): Page {
+  const item = page.nodes[id];
+  if (!item) return page;
+  const keys: (keyof Look)[] = ['round', 'shadow', 'edgeColor', 'border', 'stroke', 'entrance', 'speed', 'hover', 'press', 'hoverFill', 'pressFill'];
+  if (item.kind === 'text' || item.kind === 'button') keys.push('font', 'textSize', 'weight', 'tracking', 'leading');
+  if (item.kind === 'box') keys.push('fill', 'tone', 'divider');
+  else keys.push('ink', 'color');
+  if (item.kind === 'button') keys.push('button', 'opacity', 'fill', 'underline', 'underlineColor');
+  if (item.kind === 'image') keys.push('plate', 'fill');
+  return setLook(page, id, 'desktop', Object.fromEntries(keys.map(key => [key, style[key]])));
+}
+
+/** Заміна компонента зберігає номер секції й посилання на неї. */
+export function replaceComponent(page: Page, id: string, tree: Tree): Page {
+  const old = page.nodes[id];
+  if (!old || old.kind !== tree.node.kind || id === ROOT) return page;
+  const part = plant(tree, id);
+  const base = old.kind === 'box' ? old.children.reduce(remove, page) : page;
+  const root = part.nodes[id]!;
+  root.look.zone = old.look.zone;
+  return { ...base, nodes: { ...base.nodes, ...part.nodes } };
+}
+
+/** У зайнятій клітинці елементи міняються місцями. Випадкове накладання неможливе. */
+export function placeInCell(page: Page, parent: BoxNode, id: string, cell: number) {
+  if (parent.look.layout !== 'free' || cell < 1 || cell > 9 || !Number.isInteger(cell)) return page;
+  const old = page.nodes[id]?.look.cell;
+  const other = parent.children.find(child => child !== id && page.nodes[child]?.look.cell === cell);
+  const next = other ? setLook(page, other, 'desktop', { cell: parent.children.includes(id) ? old : undefined }) : page;
+  return setLook(next, id, 'desktop', { cell });
+}
+
+/** Спрощуємо лише стандартну шапку. Власні картки, приховані групи й цілі посилань зберігаємо. */
+export function simplifyHeader(page: Page, id: string): Page | null {
+  const header = headerParts(page, page.nodes[id]);
+  if (!header || header.section.children.length !== 1) return null;
+  const { section, row, nav } = header;
+  const brand = page.nodes[row.children[0]!]!;
+  const wrappers = brand.kind === 'box' ? [row, nav, brand] : [row, nav];
+  if (wrappers.some(box => box.look.layout !== 'row' || !isBare(box) || box.locked || box.component || box.look.reverse)) return null;
+  const target = (link?: string) => wrappers.some(box => link === '#' + box.id);
+  if (Object.values(page.nodes).some(node => node.kind === 'text' ? node.runs.some(run => target(run.link)) :
+    (node.kind === 'image' || node.kind === 'button') && target(node.link))) return null;
+  const start = brand.kind === 'box' ? brand.children : [brand.id];
+  const children = [...start, ...nav.children];
+  const items = children.map(child => {
+    const node = page.nodes[child]!;
+    const zone: Zone = start.includes(child) ? 'start' : 'end';
+    return { ...node, look: { ...node.look, zone } };
+  });
+  const next = put(page, { ...section, children, look: { ...section.look, layout: 'zones', gap: nav.look.gap ?? row.look.gap, menu: section.look.menu ?? true } }, ...items);
+  for (const box of wrappers) delete next.nodes[box.id];
+  return next;
 }

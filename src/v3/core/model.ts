@@ -4,12 +4,15 @@ import { icons } from './icons';
  * Сторінка — це дерево з п’яти простих елементів. Усе складніше (картка, прайс, відгук, меню)
  * збирають із них групами, тому нового виду елемента для цього не треба.
  */
-export type Layout = 'column' | 'row' | 'grid';
+export type Layout = 'column' | 'row' | 'grid' | 'zones' | 'columns' | 'free';
+export const zones = ['start', 'center', 'end'] as const;
+export type Zone = typeof zones[number];
 export type Align = 'start' | 'center' | 'end' | 'between';
 export type VAlign = 'start' | 'center' | 'end' | 'stretch' | 'baseline';
 export type Tone = 'page' | 'tint' | 'accent' | 'dark';
 /** Кроки шкали, а не пікселі: скільки це насправді, вирішує тема й ширина екрана. */
 export type Step = 0 | 1 | 2 | 3 | 4;
+export type Interaction = 'lift' | 'shrink' | 'grow' | 'shadow';
 export type Corner = 'none' | 's' | 'm' | 'l' | 'full';
 
 export type Small = 's' | 'm' | 'l' | 'xl';
@@ -18,6 +21,25 @@ export const smallSizes: Record<Small, number> = { s: 32, m: 56, l: 96, xl: 160 
 /** Вигляд. Усе необов’язкове: чого немає, те вирішує система. */
 export interface Look {
   layout?: Layout;
+  /** Зони належать секції, але не потребують вузлів у дереві. */
+  zone?: Zone;
+  cell?: number;
+  phoneMax?: 560 | 640 | 720;
+  tabletMax?: 900 | 960 | 1080;
+  tabletCols?: 1 | 2 | 3 | 4;
+  fixed?: 's' | 'm' | 'l';
+  /** Кнопки поряд у стовпчику. */
+  inline?: boolean;
+  gradient?: string;
+  weight?: 'regular' | 'bold';
+  leading?: 'tight' | 'normal' | 'loose';
+  tracking?: 'tight' | 'normal' | 'wide';
+  hover?: Interaction;
+  press?: Interaction;
+  hoverFill?: string;
+  pressFill?: string;
+  entrance?: 'fade' | 'rise' | 'zoom';
+  speed?: 'slow' | 'fast';
   /** Частки стовпчиків: [1, 2] — другий удвічі ширший. */
   cols?: number[];
   gap?: Step;
@@ -76,7 +98,7 @@ export interface Run { text: string; bold?: true; italic?: true; link?: string }
 export type Role = 'title' | 'heading' | 'subheading' | 'body' | 'small';
 
 /** null зберігає вибір «Уся», «За вмістом» чи «Своя». Відсутній ключ успадковує значення комп’ютера. */
-export const naturalOnPhone = ['size', 'height', 'ratio'] as const;
+export const naturalOnPhone = ['size', 'height', 'ratio', 'fixed'] as const;
 export const padSides = ['padTop', 'padBottom', 'padSide'] as const;
 type Natural = typeof naturalOnPhone[number];
 type PhoneLook = Omit<Look, Natural> & { [K in Natural]?: Look[K] | null };
@@ -85,6 +107,8 @@ interface Base {
   id: string;
   /** Назва для власника. Відвідувач її не бачить. */
   name?: string;
+  locked?: boolean;
+  component?: string;
   look: Look;
   /** Лише те, що на телефоні інакше. */
   phone?: PhoneLook;
@@ -136,12 +160,15 @@ export const button = (label = '', link = '', look: Look = {}): Tree => ({ node:
 export const line = (): Tree => ({ node: { kind: 'line', look: {} }, children: [] });
 
 /** Значок можна додати окремо, а зберігається він як звичайне зображення. */
-export type ElementKind = Kind | 'icon';
+export type ElementKind = Kind | 'icon' | 'heading' | 'logo' | 'link';
 export const elements: Record<ElementKind, { name: string; hint: string; make: () => Tree }> = {
+  heading: { name: 'Заголовок', hint: 'Заголовок секції', make: () => text('heading') },
   text: { name: 'Текст', hint: 'Заголовок, абзац, перелік', make: () => text('body') },
   image: { name: 'Фото', hint: 'Будь-яка картинка', make: () => image() },
+  logo: { name: 'Логотип', hint: 'Невелике фото для логотипа', make: () => ({ node: { ...image('', { size: 'm', round: 'none' }).node, name: 'Логотип' }, children: [] }) },
   icon: { name: 'Значок', hint: 'Вибрати значок з бібліотеки', make: () => image('icon:star', { color: 'accent' }) },
   button: { name: 'Кнопка', hint: 'Веде куди скажете', make: () => button('Кнопка') },
+  link: { name: 'Посилання', hint: 'Текстове посилання', make: () => button('Посилання', '', { button: 'link' }) },
   line: { name: 'Лінія', hint: 'Відділити одне від одного', make: line },
   box: { name: 'Група', hint: 'Тримає кілька елементів разом', make: () => box({ layout: 'column' }) },
 };
@@ -158,7 +185,7 @@ export function hex(raw: unknown): string | undefined {
 export const plain = (runs: Run[]) => runs.map(run => run.text).join('');
 
 const elementName = (node: Exclude<Node, BoxNode>) => (node.kind === 'image' && iconOf(node) ? 'Значок' : elements[node.kind].name);
-const groupNames: Record<Layout, string> = { column: 'Група', row: 'Рядок', grid: 'Сітка' };
+const groupNames: Record<Layout, string> = { free: 'Вільне розміщення', zones: 'Зони', columns: 'Колонки', column: 'Група', row: 'Рядок', grid: 'Сітка' };
 
 function isSection(page: Page, id: string) {
   const root = page.nodes[ROOT];
@@ -168,6 +195,7 @@ function isSection(page: Page, id: string) {
 /** У старих шапках ще немає позначки меню. Впізнаємо рядок «назва + група посилань». */
 export function headerParts(page: Page, section: Node | undefined) {
   if (section?.kind !== 'box' || !isSection(page, section.id)) return;
+  if (hasZones(section.look)) return;
   const row = page.nodes[section.children[0]!];
   if (row?.kind !== 'box' || row.children.length !== 2) return;
   const nav = page.nodes[row.children[1]!];
@@ -185,7 +213,7 @@ export function titleOf(page: Page, id: string): string {
   const node = page.nodes[id];
   if (!node) return '';
   if (node.name) return node.name;
-  if (headerParts(page, node)) return 'Шапка';
+  if (zoneMenu(page, node) || headerParts(page, node)) return 'Шапка';
   if (node.kind === 'box' && !isSection(page, id)) return groupNames[node.look.layout ?? 'column'];
   const words = wordsOf(page, node);
   if (words) return words.length > 40 ? words.slice(0, 40).trimEnd() + '…' : words;
@@ -196,7 +224,7 @@ export function kindName(page: Page, id: string): string {
   const node = page.nodes[id];
   if (!node) return '';
   if (node.kind !== 'box') return elementName(node);
-  return node.name || (headerParts(page, node) ? 'Шапка' : isSection(page, id) ? 'Секція' : groupNames[node.look.layout ?? 'column']);
+  return node.name || (zoneMenu(page, node) || headerParts(page, node) ? 'Шапка' : isSection(page, id) ? 'Секція' : groupNames[node.look.layout ?? 'column']);
 }
 function wordsOf(page: Page, node: Node): string {
   if (node.kind === 'text') return plain(node.runs).replace(/\s+/g, ' ').trim();
@@ -214,7 +242,7 @@ function wordsOf(page: Page, node: Node): string {
 /** Телефон — це комп’ютер плюс розумні зміни плюс те, що людина змінила сама. */
 export function lookOn(node: Node, device: 'desktop' | 'phone'): Look {
   if (device === 'desktop') return node.look;
-  const look = { ...node.look, ...(node.look.layout === 'grid' ? { cols: [1] } : {}), ...node.phone };
+  const look = { ...node.look, ...(node.look.layout === 'free' ? { layout: 'column' } : {}), ...(node.look.layout === 'grid' ? { cols: [1] } : {}), ...node.phone };
   for (const key of naturalOnPhone) if (look[key] === null) delete look[key];
   // Спільний відступ, змінений на телефоні, важливіший за окремі боки з комп’ютера.
   if (node.phone?.pad !== undefined) for (const key of padSides) if (node.phone[key] === undefined) delete look[key];
@@ -232,6 +260,7 @@ export function smallWidth(node: Node | undefined, device: 'desktop' | 'phone'):
 /** Як група лежить на цьому екрані. Сітка з одного стовпчика — це вже просто стовпчик. */
 export function flowOf(box: BoxNode, device: 'desktop' | 'phone'): Layout {
   const look = lookOn(box, device);
+  if (look.layout === 'columns' || look.layout === 'zones') return device === 'phone' ? 'column' : look.layout;
   if (look.layout === 'grid') return (look.cols?.length ?? 1) > 1 ? 'grid' : 'column';
   return look.layout ?? 'column';
 }
@@ -249,4 +278,35 @@ export function href(page: Page, raw: string): string | undefined {
   if (/^\+?[\d\s()-]{5,}$/.test(value)) return `tel:${value.replace(/[^\d+]/g, '')}`;
   if (/^[^\s/:?#]+\.[^\s/:?#.]{2,}(:\d+)?([/?#]\S*)?$/.test(value)) return `https://${value}`;
   return undefined;
+}
+
+export const hasZones = (look: Look) => look.layout === 'zones' || look.layout === 'columns';
+export const lanesOf = (look: Look): readonly Zone[] =>
+  look.layout === 'columns' && look.cols?.length !== 3 ? ['start', 'end'] : zones;
+
+/** Незаповнену зону обираємо за порядком лише один раз, коли елемент додають. */
+export function zoneOf(box: BoxNode, child: Node): Zone {
+  const zone = child.look.zone;
+  return zone && lanesOf(box.look).includes(zone) ? zone : 'start';
+}
+
+export function orderedChildren(page: Page, box: BoxNode) {
+  return hasZones(box.look)
+    ? lanesOf(box.look).flatMap(zone => box.children.filter(id => zoneOf(box, page.nodes[id]!) === zone))
+    : box.children;
+}
+
+export function zoneMenu(page: Page, node: Node | undefined) {
+  if (node?.kind !== 'box' || node.look.layout !== 'zones' || !isSection(page, node.id)) return;
+  const items = node.children.filter(id => page.nodes[id]?.look.zone === 'end');
+  if (node.look.menu === undefined && (!items.length || !items.every(id => page.nodes[id]?.kind === 'button'))) return;
+  const enabled = node.look.menu !== false && lookOn(node, 'phone').layout === 'zones'
+    && items.some(id => !lookOn(page.nodes[id]!, 'phone').hidden);
+  return { items, enabled };
+}
+
+/** Ряд із кнопок існує тільки у верстці. Зміна напрямку не губить самих кнопок. */
+export function inButtonRow(parent: BoxNode, node: Node) {
+  return node.kind === 'button' && (parent.look.layout === 'columns' ? node.look.inline !== false
+    : (parent.look.layout ?? 'column') === 'column' && node.look.inline);
 }
