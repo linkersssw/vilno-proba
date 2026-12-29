@@ -4,5 +4,5 @@
 
 - **Спробувати:** https://linkersssw.github.io/vilno-proba/
 - **Запустити в себе:** `npm ci`, потім `npm run dev`. На Windows досить двічі клацнути `start.cmd`
-- **Що зроблено:** [PLAN.md](PLAN.md)
+- **Що маємо й куди йдемо:** [PLAN.md](PLAN.md)
 - **Правила для ШІ-помічників:** [AGENTS.md](AGENTS.md)
