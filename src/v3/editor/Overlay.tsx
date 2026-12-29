@@ -91,6 +91,11 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
     ...besideChild(parent, node.id, state.device), zone: hasZones(parent.look) ? zoneOf(parent, node) : undefined,
   } : null;
 
+  // Вибране стоїть там, де була б кнопка «Секція»: вона закрила б його ручку й напис. Виберуть саму секцію — кнопка повернеться.
+  const middle = marks.view.width / 2;
+  const crowded = !!marks.selected && !!marks.section && selected !== topId
+    && marks.selected.bottom + (TAG + 18) * ui > marks.section.bottom && marks.selected.left < middle + 70 * ui && marks.selected.right > middle - 70 * ui;
+
   // Навели на «+» — жовта риска показує, куди саме воно додасть.
   const show = (place: Place) => ({ onPointerEnter: () => set({ hint: place }), onPointerLeave: () => set({ hint: null }) });
   const plus = (key: string, { x, y }: Point, place: Place, label: string) => (
@@ -127,12 +132,12 @@ export function Overlay({ doc, scale }: { doc: Document; scale: number }) {
         {marks.zones.map(({ id, zone, rect }) => plus(zone, { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 },
           { parent: id, zone, index: (page.nodes[id] as BoxNode).children.length }, 'Додати ' + zoneNames[zone].toLowerCase()))}
         {!TOUCH && marks.selected && node && parent && parent.id !== ROOT && node.kind !== 'line' &&
-          <Handle id={node.id} style={spot(marks.selected.right, (marks.selected.top + marks.selected.bottom) / 2)} />}
+          <Handle id={node.id} style={spot(Math.min(marks.selected.right + (node.kind === 'button' ? 11 : 0), marks.view.width - 7), (marks.selected.top + marks.selected.bottom) / 2)} />}
         {!TOUCH && marks.gap && <Handle id={marks.gap.id} style={spot(marks.gap.x, marks.gap.y)} gap vertical={marks.gap.vertical} />}
         {marks.gutters.map(gutter => <Gutter key={gutter.grid + gutter.edge} {...gutter} doc={doc} />)}
         {marks.empties.map(({ id, rect }) => plus(id, { x: (rect.left + rect.right) / 2, y: (rect.top + rect.bottom) / 2 }, { parent: id, index: 0 }, 'Додати сюди'))}
         {!TOUCH && next && marks.plus && plus('next', marks.plus, next, 'Додати поруч')}
-        {marks.section && topId && topId !== sections.at(-1) && sectionPlus(inSight(marks.section.bottom), { beside: topId, side: 'bottom' }, 'Секція')}
+        {marks.section && topId && topId !== sections.at(-1) && !crowded && sectionPlus(inSight(marks.section.bottom), { beside: topId, side: 'bottom' }, 'Секція')}
         {marks.end !== undefined && sectionPlus(marks.end, { parent: ROOT, index: sections.length }, 'Додати секцію')}
         {!TOUCH && node && marks.selected && <Tag id={node.id} name={kindName(page, node.id)} lane={!!parent && hasZones(parent.look)} rect={marks.selected} scroll={marks.scroll} scale={scale} />}
         {menu && target && marks.drop && <Menu place={target} rect={marks.drop} marks={marks} scale={scale} />}
@@ -152,7 +157,9 @@ function Tag({ id, name, rect, scroll, scale, lane }: { id: string; name: string
   const side = width >= 16 && !lane;
   const height = TAG / scale;
   const above = rect.top - height;
-  const top = lane ? (above >= scroll ? above : rect.bottom) : !side && above >= scroll ? above : Math.min(Math.max(rect.top, scroll), Math.max(rect.top, rect.bottom - height));
+  // Над першою секцією місця немає, а всередині шапки, навіть із відкритим меню, ярличок закрив би логотип.
+  const low = !side && !lane && above < scroll && rect.top >= scroll && rect.bottom - rect.top < 400;
+  const top = low ? rect.bottom : lane ? (above >= scroll ? above : rect.bottom) : !side && above >= scroll ? above : Math.min(Math.max(rect.top, scroll), Math.max(rect.top, rect.bottom - height));
   return (
     <button type="button" className="tag" data-side={side || lane || undefined} tabIndex={-1} aria-label={`Перенести: ${name}`} title="Потягніть, щоб перенести"
       style={{ left: lane ? (rect.left + rect.right) * scale / 2 - TAG / 2 : rect.left * scale - (side ? width : 0), top: top * scale, width: lane ? TAG : side ? width : undefined, zoom: 1 / scale }}

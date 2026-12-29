@@ -93,21 +93,15 @@ function Contents({ box, ...props }: Props & { box: BoxNode }) {
   }
   if (!hasZones(box.look)) return items(children);
   const menu = zoneMenu(page, box);
-  return lanesOf(box.look).map(zone => {
-    const ids = children.filter(id => zoneOf(box, page.nodes[id]!) === zone);
-    const toggle = zone === 'end' && menu?.enabled && ids.some(id => !lookOn(page.nodes[id]!, 'phone').hidden);
-    const id = box.id + '-' + zone;
-    const inside = !!edit?.selected && ids.some(child => isInside(page, edit.selected!, child));
-    return <Lane key={zone} id={id} zone={zone} edit={edit} section={box.id} toggle={!!toggle} inside={inside}>{items(ids)}</Lane>;
-  });
-}
-
-function Lane({ id, zone, edit, section, toggle, inside, children }: {
-  id: string; zone: string; edit?: EditParts; section: string; toggle: boolean; inside: boolean; children: ReactNode;
-}) {
+  const inMenu = menu?.enabled ? menu.items.filter(id => children.includes(id)) : [];
+  // Кнопка меню стоїть перед усіма зонами, бо ховає кнопки з кожної.
   return <>
-    {toggle && <MenuButton id={id} section={section} edit={edit} inside={inside} />}
-    <div id={id} data-zone={zone} className="lane box">{children}</div>
+    {inMenu.some(id => !lookOn(page.nodes[id]!, 'phone').hidden) && <MenuButton section={box.id} edit={edit}
+      id={lanesOf(box.look).filter(zone => inMenu.some(id => zoneOf(box, page.nodes[id]!) === zone)).map(zone => box.id + '-' + zone).join(' ')}
+      inside={!!edit?.selected && inMenu.some(id => isInside(page, edit.selected!, id))} />}
+    {lanesOf(box.look).map(zone => <div key={zone} id={box.id + '-' + zone} data-zone={zone} className="lane box">
+      {items(children.filter(id => zoneOf(box, page.nodes[id]!) === zone))}
+    </div>)}
   </>;
 }
 

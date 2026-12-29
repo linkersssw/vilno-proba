@@ -298,11 +298,16 @@ export function orderedChildren(page: Page, box: BoxNode) {
 
 export function zoneMenu(page: Page, node: Node | undefined) {
   if (node?.kind !== 'box' || node.look.layout !== 'zones' || !isSection(page, node.id)) return;
-  const items = node.children.filter(id => page.nodes[id]?.look.zone === 'end');
-  if (node.look.menu === undefined && (!items.length || !items.every(id => page.nodes[id]?.kind === 'button'))) return;
+  const inZone = (zone: Zone) => node.children.filter(id => zoneOf(node, page.nodes[id]!) === zone);
+  const allButtons = (ids: string[]) => ids.length > 0 && ids.every(id => page.nodes[id]?.kind === 'button');
+  if (node.look.menu === undefined && !allButtons(inZone('end'))) return;
+  // Зона вирішує, де кнопка стоїть на комп’ютері. На телефоні в меню йдуть усі, інакше кнопка з центру висіла б під назвою.
+  const items = orderedChildren(page, node).filter(id => zoneOf(node, page.nodes[id]!) === 'end' || page.nodes[id]?.kind === 'button');
+  /** Зони, що цілком належать меню. У решті ховаються лише самі кнопки. */
+  const lanes: Zone[] = allButtons(inZone('center')) ? ['center', 'end'] : ['end'];
   const enabled = node.look.menu !== false && lookOn(node, 'phone').layout === 'zones'
     && items.some(id => !lookOn(page.nodes[id]!, 'phone').hidden);
-  return { items, enabled };
+  return { items, lanes, enabled };
 }
 
 /** Ряд із кнопок існує тільки у верстці. Зміна напрямку не губить самих кнопок. */

@@ -129,7 +129,7 @@ function nodeCss(page: Page, node: Node, device: Device): Css {
         css['align-items'] = look.valign ?? 'center';
         if (menu) {
           css['--menu-ink'] = readable(look.menuInk ?? colorsAt(page, node, device)['--fg'], colorsAt(page, node, device)['--bg']);
-          css.gap = '8px';
+          css.gap = '0 8px';
         }
       } else if (layout === 'row') {
         css['flex-flow'] = look.keep ? 'row nowrap' : 'row wrap';
@@ -273,6 +273,19 @@ function layoutCss(page: Page, node: Node, device: Device) {
   // Якщо на телефоні людина обрала звичайний рядок або сітку, зони не займають місця.
   if (!hasZones(look)) return css + `${lane}{display:contents}`;
   const visible = shown(page, node, device);
+  const menu = device === 'phone' ? zoneMenu(page, node) : undefined;
+  const painted = menu?.enabled ? menu.lanes.filter(zone => visible.some(child => zoneOf(node, page.nodes[child]!) === zone)) : [];
+  if (menu?.enabled) {
+    const closed = `${id}>.menu-toggle[aria-expanded=false]~.lane`;
+    for (const zone of painted) css += `${closed}[data-zone=${zone}]{display:none!important}`;
+    for (const item of menu.items) {
+      const zone = zoneOf(node, page.nodes[item]!);
+      css += `${closed}>#${item}{display:none!important}`;
+      // Поруч із назвою кнопка займає власний рядок на всю ширину шапки, зокрема під значком меню.
+      css += `${lane}>#${item}{${zone === 'start' ? 'flex:0 0 calc(100% + 52px)!important;max-width:none;margin-right:-52px' : painted.includes(zone) ? 'flex:none!important' : 'flex:0 0 100%!important'}}`;
+      if (zone === 'start') css += `${id}>.menu-toggle{align-self:start}`;
+    }
+  }
   for (const zone of lanesOf(node.look)) {
     const items = visible.filter(child => zoneOf(node, page.nodes[child]!) === zone);
     const props: Css = look.layout === 'zones'
@@ -281,10 +294,14 @@ function layoutCss(page: Page, node: Node, device: Device) {
       : { 'flex-direction': 'column', 'align-items': align,
           'grid-column': device === 'desktop' ? lanesOf(node.look).indexOf(zone) + 1 : 1 };
     if (look.reverse) props.order = -['start', 'center', 'end'].indexOf(zone);
-    if (device === 'phone' && zoneMenu(page, node)?.enabled && zone === 'end') {
+    if (menu?.enabled && zone !== 'start') Object.assign(props, { 'grid-column': '1 / -1', 'grid-row': zone === 'center' ? 2 : 3 });
+    if (menu?.enabled && zone !== 'start' && (zone === painted[0] || !painted.includes(zone))) props['margin-top'] = '8px';
+    if (painted.includes(zone)) {
       if (look.menuFill) Object.assign(props, fillVars(page.theme, look.menuFill));
-      Object.assign(props, { 'grid-column': '1 / -1', 'grid-row': 3, 'flex-flow': 'column nowrap',
-        'align-items': 'stretch', gap: '4px', 'background-color': 'var(--bg)', padding: '6px 12px', 'border-radius': 'var(--round)' });
+      // Дві зони меню стоять впритул і виглядають одним списком.
+      const [first, last] = [zone === painted[0], zone === painted.at(-1)];
+      Object.assign(props, { 'flex-flow': 'column nowrap', 'align-items': 'stretch', gap: '4px', 'background-color': 'var(--bg)',
+        padding: `${first ? 6 : 2}px 12px ${last ? 6 : 2}px`, 'border-radius': `${first ? 'var(--round) var(--round)' : '0 0'} ${last ? 'var(--round) var(--round)' : '0 0'}` });
     }
     if (!items.length) props.display = 'none';
     css += `${lane}[data-zone=${zone}]{${write(props)}}`;
