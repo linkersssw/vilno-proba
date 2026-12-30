@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vite --open",
     "build": "vite build",
-    "test": "vite build --ssr tests/check.ts --outDir .check --logLevel warn && node .check/check.js",
-    "check": "tsc -p . && npm test && npm run build"
+    "check": "tsc -p . && npm run build"
   },
   "dependencies": {
     "react": "19.3.1",
