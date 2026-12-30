@@ -1,11 +1,13 @@
+import '@fontsource-variable/literata';
+import '@fontsource-variable/onest';
+import '@fontsource-variable/unbounded';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { App } from './editor/App.tsx';
+import './editor/editor.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <main>
-      <h1>Редактор Vilno</h1>
-      <p>Починаємо з чистого аркуша. Тут буде новий редактор.</p>
-    </main>
+    <App />
   </StrictMode>,
 );
