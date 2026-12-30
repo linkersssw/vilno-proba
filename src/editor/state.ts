@@ -1,20 +1,28 @@
 // Пам’ять редактора: сторінка, історія для «Скасувати» і збереження в браузері.
 
-import { useCallback, useEffect, useReducer } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import { find } from '../core/actions.ts';
 import { KIND_NAME, type Item, type Page } from '../core/model.ts';
 import { samplePage } from '../core/sample.ts';
+import { readPage } from '../core/saved.ts';
 
 const KEY = 'vilno-proba-1';
 
-interface State {
+/** tag збирає дрібні зміни підряд (літеру за літерою) в один крок історії. */
+export type Commit = (page: Page, options?: { select?: string | null; tag?: string }) => void;
+
+/** Разом зі сторінкою пам’ятаємо вибір: повернуте після видалення знову вибране, і його видно. */
+interface Step {
   page: Page;
-  past: Page[];
-  future: Page[];
+  selected: string | null;
+}
+
+interface State extends Step {
+  past: Step[];
+  future: Step[];
   /** Що міняли останнім. Набір тексту підряд — один крок історії, а не крок на літеру. */
   tag: string;
   at: number;
-  selected: string | null;
 }
 
 type Action =
@@ -35,7 +43,7 @@ function reduce(state: State, action: Action): State {
       const joined = action.tag !== undefined && action.tag === state.tag && action.now - state.at < 1200;
       return {
         page: action.page,
-        past: joined ? state.past : [...state.past, state.page].slice(-100),
+        past: joined ? state.past : [...state.past, { page: state.page, selected: state.selected }].slice(-100),
         future: [],
         tag: action.tag ?? '',
         at: action.now,
@@ -43,22 +51,22 @@ function reduce(state: State, action: Action): State {
       };
     }
     case 'undo': {
-      const page = state.past.at(-1);
-      if (!page) return state;
-      return { ...state, page, past: state.past.slice(0, -1), future: [state.page, ...state.future], tag: '', selected: keep(page, state.selected) };
+      const step = state.past.at(-1);
+      if (!step) return state;
+      return { ...state, ...step, past: state.past.slice(0, -1), future: [{ page: state.page, selected: state.selected }, ...state.future], tag: '' };
     }
     case 'redo': {
-      const page = state.future[0];
-      if (!page) return state;
-      return { ...state, page, past: [...state.past, state.page], future: state.future.slice(1), tag: '', selected: keep(page, state.selected) };
+      const step = state.future[0];
+      if (!step) return state;
+      return { ...state, ...step, past: [...state.past, { page: state.page, selected: state.selected }], future: state.future.slice(1), tag: '' };
     }
   }
 }
 
 function load(): Page {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Page | null;
-    if (saved && Array.isArray(saved.items) && saved.site) return saved;
+    const saved = readPage(JSON.parse(localStorage.getItem(KEY) ?? 'null'));
+    if (saved) return saved;
   } catch {
     // Зіпсоване збереження не має закривати редактор: починаємо з прикладу.
   }
@@ -67,23 +75,26 @@ function load(): Page {
 
 export function useEditor() {
   const [state, dispatch] = useReducer(reduce, null, () => ({ page: load(), past: [], future: [], tag: '', at: 0, selected: null }));
+  const [saved, setSaved] = useState(true);
 
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(state.page));
+      setSaved(true);
     } catch {
-      // Браузер може заборонити збереження. Редактор працює далі, просто без пам’яті.
+      // Браузер може заборонити збереження або не мати місця. Мовчати про це не можна: зміни зникнуть разом із вкладкою.
+      setSaved(false);
     }
   }, [state.page]);
 
-  const commit = useCallback((page: Page, options: { select?: string | null; tag?: string } = {}) => {
+  const commit = useCallback<Commit>((page, options = {}) => {
     dispatch({ type: 'commit', page, select: options.select, tag: options.tag, now: Date.now() });
   }, []);
   const select = useCallback((id: string | null) => dispatch({ type: 'select', id }), []);
   const undo = useCallback(() => dispatch({ type: 'undo' }), []);
   const redo = useCallback(() => dispatch({ type: 'redo' }), []);
 
-  return { ...state, commit, select, undo, redo, canUndo: state.past.length > 0, canRedo: state.future.length > 0 };
+  return { ...state, saved, commit, select, undo, redo, canUndo: state.past.length > 0, canRedo: state.future.length > 0 };
 }
 
 /** Назва для людини: у тексту й кнопки це самі слова, якщо їм не дали окремої назви. */

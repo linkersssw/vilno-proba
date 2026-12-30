@@ -1,5 +1,6 @@
 // Приклад сайту для проби. Магазин і всі тексти вигадані.
 
+import { setList } from './list.ts';
 import { make, type Item, type Page } from './model.ts';
 
 function card(id: string, name: string, about: string, price: string, photo: string, badge?: string): Item {
@@ -36,7 +37,7 @@ function card(id: string, name: string, about: string, price: string, photo: str
 }
 
 export function samplePage(): Page {
-  return {
+  const page: Page = {
     site: { palette: 'dusk', fonts: 'bold', corners: 'soft' },
     items: [
       make('box', {
@@ -170,4 +171,5 @@ export function samplePage(): Page {
       }),
     ],
   };
+  return setList(page, 'cards', true);
 }
