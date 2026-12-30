@@ -1,7 +1,9 @@
 // Куди стане елемент, який тягнуть. Рахуємо за тим, що справді видно на полотні.
 
 import { find, parentOf, pathTo, type Spot } from '../core/actions.ts';
-import { flowOf, isOver, ordered, type Device, type Item, type Kind, type Page } from '../core/model.ts';
+import type { Part } from '../core/blocks.ts';
+import { cardOf } from '../core/list.ts';
+import { flowOf, isOver, ordered, type Device, type Item, type Page, type Target } from '../core/model.ts';
 import { titleOf } from './state.ts';
 
 export interface Rect {
@@ -47,33 +49,42 @@ interface Ask {
   board: HTMLElement;
   page: Page;
   device: Device;
-  /** Що тягнуть: наявний елемент або новий із панелі. */
+  target: Target;
+  /** Наявний елемент, який переносять. Нового ще немає в сторінці, тож у нього null. */
   id: string | null;
-  kind: Kind;
+  /** Готовий блок стає лише між блоками. */
+  block: boolean;
+  /** Контейнер може стати й окремим блоком сторінки. */
+  box: boolean;
   x: number;
   y: number;
 }
 
 const NO: Omit<Drop, 'text'> = { spot: null, line: null, area: null, hostId: null };
 
-export function findDrop(ask: Ask): Drop {
-  const { board, page, device, id, kind, x, y } = ask;
-  const parent = id ? parentOf(page, id) : undefined;
-  const isBlock = id !== null && !parent;
+/** «Лише телефон» міняє порядок. Будова сторінки спільна, тому ряди й перенесення роблять «Усюди». */
+const orderOnly = ({ target }: Ask) => target === 'phone';
 
-  if (device === 'phone' && id) {
-    if (!parent) return { ...NO, text: 'Порядок блоків міняй на комп’ютері' };
-    const area = elementOf(board, parent.id)?.getBoundingClientRect();
-    const away = 30;
-    if (!area || x < area.left - away || x > area.right + away || y < area.top - away || y > area.bottom + away) {
-      return { ...NO, text: `На телефоні міняється лише порядок у «${titleOf(parent)}»` };
-    }
+export function findDrop(ask: Ask): Drop {
+  const { board, page, device, id, box, x, y } = ask;
+  const parent = id ? parentOf(page, id) : undefined;
+  if (ask.block || (id !== null && !parent)) {
+    const drop = between(ask);
+    return id && orderOnly(ask) ? { ...drop, text: `${drop.text}, і на комп’ютері теж` } : drop;
+  }
+
+  if (parent && orderOnly(ask)) {
+    if (!near(board, parent.id, x, y)) return { ...NO, text: `Лише телефон: міняється тільки порядок у «${titleOf(parent)}»` };
     const drop = into(ask, parent);
     if (drop.spot?.type !== 'in') return drop;
     return { ...drop, spot: { type: 'order', parentId: parent.id, beforeId: drop.spot.beforeId }, text: `${drop.text}, лише на телефоні` };
   }
 
-  if (isBlock) return between(ask);
+  // Однакові картки: елемент живе у своїй картці, а сама картка стає лише поруч з іншими.
+  const home = cardOf(page, id);
+  if (home && home.card.id !== id && !near(board, home.card.id, x, y)) {
+    return { ...NO, text: 'Картки однакові, тому елемент лишається у своїй' };
+  }
 
   const hit = hitItem(ask);
   if (!hit) {
@@ -82,20 +93,42 @@ export function findDrop(ask: Ask): Drop {
     return between(ask);
   }
 
+  const sibling = home?.card.id === id && pathTo(page.items, hit.id).find((one) => home.list.children.includes(one));
+  if (home && sibling) return around(ask, sibling, elementOf(board, sibling.id)!.getBoundingClientRect(), home.list);
+
   const rect = elementOf(board, hit.id)!.getBoundingClientRect();
   const host = parentOf(page, hit.id);
 
   if (hit.kind === 'box') {
     if (!host) {
-      const near = y < rect.top + 8 || y > rect.bottom - 8;
-      return near && kind === 'box' ? between(ask) : into(ask, hit);
+      const seam = y < rect.top + 8 || y > rect.bottom - 8;
+      return seam && box ? between(ask) : into(ask, hit);
     }
-    // Вузька смужка по краю контейнера означає «поруч», решта — «усередину».
-    const edge = Math.min(11, rect.width * 0.12, rect.height * 0.2);
+    // Вузька смужка по краю контейнера означає «поруч», решта — «усередину». Під палець вона ширша.
+    const edge = Math.min(device === 'phone' ? 26 : 11, rect.width * 0.12, rect.height * 0.25);
     const outer = x < rect.left + edge || x > rect.right - edge || y < rect.top + edge || y > rect.bottom - edge;
     if (!outer) return into(ask, hit);
   }
   return host ? around(ask, hit, rect, host) : into(ask, hit);
+}
+
+/** Чи курсор над елементом або зовсім поруч із ним. */
+function near(board: HTMLElement, id: string, x: number, y: number): boolean {
+  const area = elementOf(board, id)?.getBoundingClientRect();
+  const away = 30;
+  return area !== undefined && x > area.left - away && x < area.right + away && y > area.top - away && y < area.bottom + away;
+}
+
+/** Куди стане новий елемент без перетягування: усередину вибраного контейнера або після вибраного елемента. */
+export function spotFor(page: Page, selected: string | null, part: Part | null, device: Device): { spot: Spot; text: string } {
+  const item = find(page, selected);
+  if (!item) return { spot: { type: 'in', parentId: null, beforeId: page.items.find((one) => one.role === 'footer')?.id ?? null }, text: 'Стане окремим блоком унизу сторінки' };
+  // Список складається з карток, тому решту ставимо після нього.
+  const inside = item.kind === 'box' && !(item.list && part && part.id !== 'card' && part.id !== 'box');
+  if (inside) return { spot: { type: 'in', parentId: item.id, beforeId: null }, text: `Стане в «${titleOf(item)}»${item.children.length ? ', останнім' : ''}` };
+  const parent = parentOf(page, item.id);
+  const list = parent ? ordered(parent, device) : page.items;
+  return { spot: { type: 'in', parentId: parent?.id ?? null, beforeId: list[list.findIndex((one) => one.id === item.id) + 1]?.id ?? null }, text: `Стане після «${titleOf(item)}»` };
 }
 
 function hitItem({ board, page, device, id, x, y }: Ask): Item | undefined {
@@ -165,9 +198,10 @@ function into(ask: Ask, parent: Item): Drop {
   if (flow === 'column') {
     // Праворуч від короткого тексту теж «збоку», хоча там порожньо.
     const level = kids.find(({ rect }) => y > rect.top + rect.height * 0.2 && y < rect.bottom - rect.height * 0.2);
-    if (level && device === 'desktop' && (x > level.rect.right + 6 || x < level.rect.left - 6)) {
+    if (level && !orderOnly(ask) && !parent.list && (x > level.rect.right + 6 || x < level.rect.left - 6)) {
       const inner = contentRect(element);
-      if (x > inner.left && x < inner.left + inner.width) return beside(level, x > level.rect.right ? 'after' : 'before', 'row', parent);
+      const gap = x > level.rect.right ? x - level.rect.right : level.rect.left - x;
+      if (gap < 40 || (x > inner.left && x < inner.left + inner.width)) return beside(level, x > level.rect.right ? 'after' : 'before', 'row', parent);
     }
     const at = kids.findIndex(({ rect }) => rect.top + rect.height / 2 > y);
     return among(parent, element, kids, at === -1 ? kids.length : at, 'column');
@@ -230,7 +264,7 @@ function around(ask: Ask, hit: Item, rect: DOMRect, host: Item): Drop {
   if (index === -1) return into(ask, host);
   const flow = flowOf(host, device);
   const kid = { item: hit, rect };
-  const canWrap = device === 'desktop' && host.role !== 'header';
+  const canWrap = !orderOnly(ask) && host.role !== 'header' && !host.list;
 
   if (flow === 'column') {
     const zone = Math.min(56, Math.max(10, rect.width * 0.2));
@@ -244,15 +278,4 @@ function around(ask: Ask, hit: Item, rect: DOMRect, host: Item): Drop {
     if (y > rect.bottom - zone) return beside(kid, 'after', 'column', host);
   }
   return among(host, element, kids, x < rect.left + rect.width / 2 ? index : index + 1, 'row', index);
-}
-
-/** Що вибере натискання: спершу вся річ, далі на рівень глибше, сусід — одразу. */
-export function pickId(page: Page, hitId: string, selected: string | null): string {
-  const path = pathTo(page.items, hitId).map((item) => item.id);
-  const at = selected ? path.indexOf(selected) : -1;
-  if (at !== -1) return path[Math.min(at + 1, path.length - 1)]!;
-  const chosen = selected && find(page, selected) ? pathTo(page.items, selected).map((item) => item.id) : [];
-  let same = 0;
-  while (same < path.length && path[same] === chosen[same]) same += 1;
-  return path[Math.min(same, path.length - 1)]!;
 }

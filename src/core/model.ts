@@ -1,10 +1,14 @@
 // Ядро: з чого складається сторінка. Нічого не знає про редактор.
 
 export type Device = 'desktop' | 'phone';
+/** Кому дістанеться зміна: комп’ютеру (телефон її успадкує), лише телефону чи обом одразу. */
+export type Target = 'desktop' | 'phone' | 'both';
 export type Kind = 'box' | 'text' | 'photo' | 'button' | 'badge' | 'line';
 
 export type Step = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type Mode = 'column' | 'row' | 'grid';
+/** Як вміст стоїть насправді. «По дві» буває лише на телефоні. */
+export type Flow = Mode | 'two';
 export type Width = 'auto' | '1/4' | '1/3' | '1/2' | '2/3' | '3/4' | 'full';
 export type Side = 'start' | 'center' | 'end';
 
@@ -31,6 +35,8 @@ export interface Place {
   phoneFlow: 'auto' | 'column' | 'two' | 'row';
 
   width: Width;
+  /** Свій край упоперек. «auto» бере його в контейнера. */
+  side: 'auto' | Side;
   /** Колонки й рядки, коли елемент лежить у сітці. */
   span: number;
   rows: number;
@@ -51,14 +57,23 @@ export interface Look {
   shadow: 'none' | 'soft' | 'strong';
   button: 'filled' | 'outline' | 'plain';
   ratio: 'free' | 'wide' | 'square' | 'tall';
+  /** Яку частину обрізаного фото лишити на виду. */
+  focusX: Side;
+  focusY: Side;
   tilt: -1 | 0 | 1;
 }
 
 export interface Content {
   text?: string;
   photo?: string;
+  /** Що на фото: для тих, хто не бачить, і для пошуку. */
+  alt?: string;
   /** Блок, до якого веде посилання. */
   to?: string;
+  /** Або адреса назовні так, як її вписала людина: сайт, телефон, пошта. */
+  href?: string;
+  /** Не показувати саме тут: у списку однакових карток наліпка може бути лише в однієї. */
+  off?: boolean;
 }
 
 export interface Item {
@@ -68,6 +83,12 @@ export interface Item {
   role: 'plain' | 'header' | 'footer';
   /** Контейнер, який редактор створив сам, щоб поставити два елементи поруч. */
   made?: boolean;
+  /** Діти цього контейнера — однакові картки. Як це працює, описано в list.ts. */
+  list?: boolean;
+  /** Місце в картці, спільне для всіх карток списку. Порожнє — ним служить id. */
+  slot?: string;
+  /** Виділена картка: тло, кути й тінь у неї свої. */
+  apart?: boolean;
   content: Content;
   place: Place;
   look: Look;
@@ -97,6 +118,7 @@ const PLACE: Place = {
   inner: 'normal',
   phoneFlow: 'auto',
   width: 'auto',
+  side: 'auto',
   span: 4,
   rows: 1,
   before: 'none',
@@ -115,6 +137,8 @@ const LOOK: Look = {
   shadow: 'none',
   button: 'filled',
   ratio: 'free',
+  focusX: 'center',
+  focusY: 'center',
   tilt: 0,
 };
 
@@ -160,24 +184,6 @@ export function make(kind: Kind, draft: Draft = {}): Item {
   };
 }
 
-/** Новий елемент із панелі «Додати». */
-export function fresh(kind: Kind): Item {
-  switch (kind) {
-    case 'box':
-      return make('box', { place: { pad: 3, gap: 2 }, look: { fill: 'soft', corners: 'site' } });
-    case 'text':
-      return make('text', { content: { text: 'Новий текст' } });
-    case 'photo':
-      return make('photo', { content: { photo: 'trio' }, look: { ratio: 'wide', corners: 'site' } });
-    case 'button':
-      return make('button', { content: { text: 'Кнопка' } });
-    case 'badge':
-      return make('badge', { content: { text: 'Новинка' }, look: { fill: 'accent' } });
-    case 'line':
-      return make('line');
-  }
-}
-
 /** Елемент таким, яким його видно на пристрої: комп’ютер плюс відмінності телефону. */
 export function seen(item: Item, device: Device): { place: Place; look: Look } {
   if (device === 'desktop') return { place: item.place, look: item.look };
@@ -190,6 +196,11 @@ export function seen(item: Item, device: Device): { place: Place; look: Look } {
 export function isOver(item: Item, device: Device): boolean {
   const { place } = seen(item, device);
   return place.over !== null && !(device === 'phone' && place.overOnPhone === 'flow');
+}
+
+/** Чи займає елемент місце серед сусідів: закріплений поверх і схований не займають. */
+export function inFlow(item: Item, device: Device): boolean {
+  return !item.content.off && !isOver(item, device) && !(device === 'phone' && seen(item, device).place.onPhone === 'hide');
 }
 
 /** Діти в тому порядку, у якому вони стоять на пристрої. */
@@ -206,23 +217,43 @@ export function ordered(item: Item, device: Device): Item[] {
 
 /** Де елемент шапки стоїть на телефоні. Перший (назва) і кнопки лишаються на виду. */
 export function headerSpot(header: Item, child: Item): 'show' | 'menu' | 'hide' {
-  if (child.place.onPhone !== 'auto') return child.place.onPhone;
+  const { onPhone } = seen(child, 'phone').place;
+  if (onPhone !== 'auto') return onPhone;
   const first = header.children[0]?.id === child.id;
   return first || child.kind === 'button' || child.kind === 'photo' ? 'show' : 'menu';
 }
 
+/** З якої довжини рядка тексту в ряду вже потрібна своя частина місця. */
+const LONG: Record<Look['text'], number> = { huge: 14, title: 20, heading: 30, lead: 40, body: 44, small: 52 };
+
+const isLong = (item: Item) =>
+  item.kind === 'text' && Math.max(...(item.content.text ?? '').split('\n').map((line) => line.length)) > LONG[item.look.text];
+
 /** Як контейнер ставить вміст на пристрої. На телефоні великі частини стають одна під одну. */
-export function flowOf(item: Item, device: Device): Mode | 'two' {
+export function flowOf(item: Item, device: Device): Flow {
   const { place } = seen(item, device);
   if (device === 'desktop' || item.role === 'header') return place.mode;
-  if (place.mode === 'column') return 'column';
   if (place.phoneFlow !== 'auto') return place.phoneFlow;
-  if (place.mode === 'grid') return 'column';
+  if (place.mode !== 'row') return 'column';
   // Ряд із самих дрібниць (ціна й кнопка) лишається рядом: він і так вміщується.
   const big = item.children.some(
     (child) =>
-      !isOver(child, 'phone') &&
-      (child.kind === 'box' || child.kind === 'photo' || child.place.width !== 'auto' || (child.kind === 'text' && (child.look.text === 'huge' || child.look.text === 'title'))),
+      inFlow(child, 'phone') &&
+      (child.kind === 'box' || child.kind === 'photo' || child.place.width !== 'auto' || isLong(child) || (child.kind === 'text' && (child.look.text === 'huge' || child.look.text === 'title'))),
   );
   return big ? 'column' : 'row';
+}
+
+/** Яку ширину елемент має насправді. «share» — ділить із сусідами вільне місце ряду. */
+export function widthOf(item: Item, flow: Flow, device: Device): Width | 'share' {
+  const { width } = seen(item, device).place;
+  if (flow === 'grid') return 'full';
+  if (flow === 'two') return item.phone.place?.width === 'full' ? 'full' : '1/2';
+  if (flow === 'row') {
+    // Довгий текст і фото «за вмістом» перекинули б сусіда на новий рядок, тому теж діляться.
+    const greedy = width === 'auto' && (isLong(item) || (device === 'phone' && item.kind === 'photo'));
+    return width === 'full' || greedy ? 'share' : width;
+  }
+  // Третина з комп’ютера на телефоні завузька, тож стає всією шириною, доки там не вибрали свою.
+  return device === 'phone' && width !== 'auto' && !item.phone.place?.width ? 'full' : width;
 }

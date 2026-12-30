@@ -9,7 +9,10 @@ import match from '../photos/match.svg';
 import trio from '../photos/trio.svg';
 import windowNight from '../photos/window.svg';
 
-export const PHOTOS: Record<string, { name: string; url: string }> = {
+/** Фото за назвою, під якою їх пам’ятає сторінка. Власні фото людини додає редактор. */
+export type PhotoBook = Record<string, { name: string; url: string; own?: boolean }>;
+
+export const PHOTOS: PhotoBook = {
   candle: { name: 'Свічка без тла', url: candle },
   jar: { name: 'Свічка в склі', url: jar },
   bowl: { name: 'Свічка в чаші', url: bowl },
