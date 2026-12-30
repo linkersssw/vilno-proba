@@ -86,6 +86,13 @@ test('ряд, який винесли на саму сторінку, отрим
   assert.equal(parentOf(page, 'title')!.id, page.items.at(-1)!.id);
 });
 
+test('усередину тексту чи фото нічого не стає: там воно зникло б', () => {
+  const page = stacked(make('text', { id: 'text' }), make('photo', { id: 'photo' }));
+  const spot = { type: 'in', parentId: 'text', beforeId: null } as const;
+  assert.equal(move(page, 'photo', spot), page);
+  assert.equal(insert(page, make('line'), spot), page);
+});
+
 test('телефон тримає лише відмінності', () => {
   let page = setPlace(sample(), 'a', { gap: 5 }, 'phone');
   assert.deepEqual(find(page, 'a')!.phone.place, { gap: 5 });
@@ -604,6 +611,14 @@ test('сайт зі старої версії відкривається: чог
   assert.equal(block.look.focusX, 'center');
   assert.equal(flowOf(block, 'phone'), 'row');
   assert.equal(seen(block, 'phone').place.gap, 4);
+});
+
+test('закріплене далі межі після перезавантаження лишається закріпленим, лише ближче', () => {
+  const over = { x: 'end', y: 'start', dx: 14, dy: -20 } as const;
+  const page = setPlace(setPlace(sample(), 'a', { over }, 'desktop'), 'b', { over }, 'phone');
+  const held = { x: 'end', y: 'start', dx: 12, dy: -12 };
+  assert.deepEqual(find(reread(page)!, 'a')!.place.over, held);
+  assert.deepEqual(find(reread(page)!, 'b')!.phone.place!.over, held);
 });
 
 test('зіпсований файл не ламає редактор', () => {

@@ -101,8 +101,9 @@ export function findDrop(ask: Ask): Drop {
   const host = parentOf(page, hit.id);
 
   // Список складається з карток, тому фото чи текст кладуть у найближчу картку, а не між ними.
-  if (!box && hit.list) return into(ask, closest(kidsOf(ask, hit), x, y)?.item ?? hit);
-  if (!box && host?.list) return into(ask, hit);
+  const list = box ? undefined : hit.list ? hit : host?.list ? host : undefined;
+  const card = list && closest(kidsOf(ask, list).filter((kid) => kid.item.kind === 'box'), x, y);
+  if (card) return into(ask, card.item);
 
   if (hit.kind === 'box') {
     if (!host) {

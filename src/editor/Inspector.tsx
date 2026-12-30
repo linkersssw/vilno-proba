@@ -6,7 +6,7 @@ import { change, differs, moveIn, moveOut, parentOf, resetPhone, setApart, setCo
 import { readLink } from '../core/link.ts';
 import { canList, cardOf, slotOf, twinsOf } from '../core/list.ts';
 import { PALETTES, PHOTOS, type PhotoBook } from '../core/looks.ts';
-import { flowOf, headerSpot, isOver, KIND_NAME, seen, widthOf, type Device, type Item, type Look, type Page, type Place, type Side, type SiteLook, type Target } from '../core/model.ts';
+import { flowOf, headerSpot, isOver, KIND_NAME, nudge, seen, widthOf, type Device, type Item, type Look, type Page, type Place, type Side, type SiteLook, type Target } from '../core/model.ts';
 import { flat } from '../core/tree.ts';
 import { titleOf, type Commit } from './state.ts';
 import { Choice, Field, Icon, kindIcon, Nine, Stepper, Steps, Toggle, type IconName, type Option } from './ui.tsx';
@@ -450,9 +450,11 @@ function PlaceGroup(tools: Tools) {
               <div className="nine-row">
                 <Nine x={place.over.x} y={place.over.y} onPick={(x, y) => setP({ over: { x, y, dx: 0, dy: 0 } })} />
                 <div className="nudge">
-                  {([['up', 'вгору', 0, -1], ['left', 'ліворуч', -1, 0], ['right', 'праворуч', 1, 0], ['down', 'вниз', 0, 1]] as const).map(([icon, way, dx, dy]) => (
-                    <button key={icon} type="button" aria-label={`Зсунути ${way}`} onClick={() => setP({ over: { ...place.over!, dx: place.over!.dx + dx, dy: place.over!.dy + dy } })}><Icon name={icon} /></button>
-                  ))}
+                  {([['up', 'вгору', 0, -1], ['left', 'ліворуч', -1, 0], ['right', 'праворуч', 1, 0], ['down', 'вниз', 0, 1]] as const).map(([icon, way, dx, dy]) => {
+                    const next = nudge(place.over!, dx, dy);
+                    const stuck = next.dx === place.over!.dx && next.dy === place.over!.dy;
+                    return <button key={icon} type="button" aria-label={`Зсунути ${way}`} disabled={stuck} onClick={() => setP({ over: next })}><Icon name={icon} /></button>;
+                  })}
                 </div>
               </div>
             </Field>

@@ -7,7 +7,7 @@ import { addBlock, duplicate, find, insert, leaveRow, moveIn, moveOut, pairUp, p
 import { fitted, type Part } from '../core/blocks.ts';
 import { cardOf } from '../core/list.ts';
 import type { PhotoBook } from '../core/looks.ts';
-import { flowOf, isOver, ordered, seen, type Device, type Page, type Target } from '../core/model.ts';
+import { flowOf, isOver, nudge, ordered, seen, type Device, type Page, type Target } from '../core/model.ts';
 import { samplePage } from '../core/sample.ts';
 import { BlocksPanel, PartsPanel } from './Add.tsx';
 import { Canvas, type PanelDrag, type View } from './Canvas.tsx';
@@ -87,11 +87,16 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
   latest.current = page;
 
   const say = useCallback((text: string, canUndo = false) => setToast({ text, undo: canUndo }), []);
+  // Повідомлення говорить про останню дію. Після наступної «Повернути» скасувало б уже не те, а відкрита панель хоче місця.
+  const told = useRef({ toast, page, shownSheet });
   useEffect(() => {
+    const old = told.current;
+    told.current = { toast, page, shownSheet };
     if (!toast) return;
+    if (old.toast === toast && (old.page !== page || old.shownSheet !== shownSheet)) return setToast(null);
     const timer = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(timer);
-  }, [toast]);
+  }, [toast, page, shownSheet]);
 
   const reportCovered = useCallback((next: Record<string, string>) => {
     setCovered((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
@@ -195,7 +200,11 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
     const sideways = parent !== undefined && flow !== 'column' && flow !== 'page' && !isOver(item, device);
     // Закріплене поверх не стоїть у порядку, тож «Вище» для нього — це справді вище на око.
     const over = isOver(item, device) ? seen(item, device).place.over : null;
-    const step = (by: -1 | 1) => (!over ? shift(page, item.id, by, target) : Math.abs(over.dy + by) > 12 ? page : setPlace(page, item.id, { over: { ...over, dy: over.dy + by } }, target));
+    const step = (by: -1 | 1) => {
+      if (!over) return shift(page, item.id, by, target);
+      const next = nudge(over, 0, by);
+      return next.dy === over.dy ? page : setPlace(page, item.id, { over: next }, target);
+    };
     const earlier = step(-1);
     const later = step(1);
     const home = cardOf(page, item.id);
@@ -377,7 +386,7 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
         {!narrow && (
           <aside className="panel right">
             {tools ? (
-              <Inspector key={tools.item.id} {...tools} scope={scopeSwitch ? <div className="scope-row"><span>Вигляд міняю</span>{scopeSwitch}</div> : <p className="scope"><Icon name="desktop" /> Телефон візьме те саме</p>} />
+              <Inspector {...tools} scope={scopeSwitch ? <div className="scope-row"><span>Вигляд міняю</span>{scopeSwitch}</div> : <p className="scope"><Icon name="desktop" /> Телефон візьме те саме</p>} />
             ) : sitePanel}
           </aside>
         )}

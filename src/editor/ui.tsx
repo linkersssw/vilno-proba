@@ -1,6 +1,6 @@
 // Дрібні частини панелей: значки, перемикачі, дев’ять точок.
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { STEP_NAME } from '../core/looks.ts';
 import type { Kind, Side, Step } from '../core/model.ts';
 
@@ -175,7 +175,8 @@ export function Steps({ label, value, changed, onPick }: { label: string; value:
 /** Вікно поверх редактора. Закривається хрестиком, Esc або натисканням поза ним. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Закрити треба, доки вікно ще на сторінці: тоді фокус сам вертається на кнопку, яка його відкрила.
+  useLayoutEffect(() => {
     const node = ref.current!;
     if (!node.open) node.showModal();
     return () => node.close();

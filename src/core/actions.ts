@@ -227,6 +227,9 @@ function place(items: Item[], item: Item, spot: Spot, device: Device, whole: boo
   });
 }
 
+/** Усередину буває лише контейнер. Текст чи фото вмісту не показують, і елемент там зник би. */
+const holds = (page: Page, spot: Spot) => spot.type === 'beside' || spot.parentId === null || find(page, spot.parentId)?.kind === 'box';
+
 /** Збоку від картки в списку стає ще одна картка: ряд усередині списку його зламав би. */
 function straight(page: Page, spot: Spot): Spot {
   const list = spot.type === 'beside' ? parentOf(page, spot.targetId) : undefined;
@@ -246,6 +249,7 @@ function alsoOnPhone(page: Page, id: string, spot: Spot, device: Device): Page {
 
 export function insert(page: Page, item: Item, where: Spot, device: Device = 'desktop'): Page {
   const spot = straight(page, where);
+  if (!holds(page, spot)) return page;
   const inCard = cardOf(page, spot.type === 'in' ? spot.parentId : spot.targetId);
   const next = { ...page, items: place(page.items, inCard ? bare(item) : item, spot, device, false) };
   return settled(alsoOnPhone(next, item.id, spot, device), item.id);
@@ -271,6 +275,7 @@ export function move(page: Page, id: string, where: Spot, device: Device = 'desk
   const item = find(page, id);
   if (!item) return page;
   const spot = straight(page, where);
+  if (!holds(page, spot)) return page;
   // Контейнер не можна покласти в самого себе.
   const goal = spot.type === 'in' ? spot.parentId : spot.targetId;
   if (goal && pathTo([item], goal).length) return page;

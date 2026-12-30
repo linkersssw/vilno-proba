@@ -20,6 +20,13 @@ export interface Over {
   dy: number;
 }
 
+/** Далі ніж на стільки кроків не зсуваємо: елемент відірвався б від свого місця. */
+const FAR = 12;
+const near = (steps: number) => Math.max(-FAR, Math.min(FAR, steps));
+
+/** Зсуває закріплений елемент на кілька кроків, але не далі межі. */
+export const nudge = (over: Over, dx: number, dy: number): Over => ({ ...over, dx: near(over.dx + dx), dy: near(over.dy + dy) });
+
 /** Розташування. Перша половина — для вмісту контейнера, друга — для самого елемента. */
 export interface Place {
   mode: Mode;

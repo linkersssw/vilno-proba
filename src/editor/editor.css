@@ -88,7 +88,7 @@ body { height: 100%; margin: 0; background: var(--ui-back); color: var(--ui-ink)
 .nine button[aria-pressed='true']::before { width: 15px; height: 15px; border-radius: 4px; background: var(--ui-blue); }
 .nudge { display: grid; grid-template-areas: '. u .' 'l . r' '. d .'; }
 .nudge button { display: grid; place-items: center; width: var(--ui-hit-small); height: var(--ui-hit-small); padding: 0; border: 0; border-radius: 8px; background: var(--ui-track); }
-.nudge button:hover { background: var(--ui-press); }
+.nudge button:hover:not(:disabled) { background: var(--ui-press); }
 .nudge button:nth-child(1) { grid-area: u; }
 .nudge button:nth-child(2) { grid-area: l; }
 .nudge button:nth-child(3) { grid-area: r; }

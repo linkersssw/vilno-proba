@@ -5,7 +5,7 @@ import { addBlock, find, insert, move, parentOf, pathTo, phoneOrder, setContent,
 import { fitted, type Part } from '../core/blocks.ts';
 import { twinsOf } from '../core/list.ts';
 import { OVER_STEP, type PhotoBook } from '../core/looks.ts';
-import { flowOf, isOver, seen, type Device, type Over, type Page, type Side, type Target, type Width } from '../core/model.ts';
+import { flowOf, isOver, nudge, seen, type Device, type Page, type Side, type Target, type Width } from '../core/model.ts';
 import { Site, type Editing } from '../core/Site.tsx';
 import { contentRect, elementOf, findDrop, type Drop, type Rect } from './drop.ts';
 import { titleOf, type Commit } from './state.ts';
@@ -198,8 +198,19 @@ export function Canvas(props: Props) {
     return () => watch.disconnect();
   }, [view, boardOf, measure]);
 
-  // Вибране зі структури, клавіатурою чи щойно додане має бути видно.
-  useEffect(() => reveal(false), [selected, device, view, reveal]);
+  // Поле, у якому писали на сторінці, зникло. Без цього клавіатура втратила б своє місце.
+  const wrote = useRef(false);
+  useEffect(() => {
+    if (wrote.current && !textId && document.activeElement === document.body) scroller.current?.focus({ preventScroll: true });
+    wrote.current = textId !== null;
+  }, [textId]);
+
+  // Вибране зі структури чи клавіатурою має бути видно. Щойно додане показуємо цілим, а те, чого торкнулися, не зсуваємо.
+  const before = useRef(page);
+  useEffect(() => reveal(selected !== null && !find(before.current, selected)), [selected, device, view, reveal]);
+  useEffect(() => {
+    before.current = page;
+  }, [page]);
   // Людина пише в панелі, а текст на сторінці росте й може сховатися під нею.
   useEffect(() => {
     if (document.activeElement?.matches('[data-words]')) reveal(true);
@@ -323,12 +334,11 @@ export function Canvas(props: Props) {
           const at = (center - start) / length;
           const side: Side = at < 1 / 3 ? 'start' : at > 2 / 3 ? 'end' : 'center';
           const gap = side === 'start' ? center - own / 2 - start : side === 'end' ? center + own / 2 - (start + length) : center - (start + length / 2);
-          return [side, Math.max(-12, Math.min(12, Math.round(gap / step)))];
+          return [side, Math.round(gap / step)];
         };
         const [x, dx] = axis(from.left + from.width / 2 + event.clientX - startX, area.left, area.width, size.width);
         const [y, dy] = axis(from.top + from.height / 2 + event.clientY - startY, area.top, area.height, size.height);
-        const over: Over = { x, y, dx, dy };
-        next = setPlace(now.current.page, id, { over }, now.current.target);
+        next = setPlace(now.current.page, id, { over: nudge({ x, y, dx: 0, dy: 0 }, dx, dy) }, now.current.target);
         setDraft(next);
         const dots = (['start', 'center', 'end'] as const).flatMap((row) => (['start', 'center', 'end'] as const).map((column) => [column, row] as const));
         const at = { start: 0, center: 0.5, end: 1 };

@@ -1,7 +1,7 @@
 // Читання збереженого сайту. Він міг бути зі старої версії або з файлу, який хтось правив,
 // тому беремо лише те, що редактор розуміє, а решту замінюємо звичайним.
 
-import { make, newId, type Content, type Item, type Look, type Page, type Place } from './model.ts';
+import { make, newId, nudge, type Content, type Item, type Look, type Page, type Place } from './model.ts';
 
 type Check<T> = (value: unknown) => value is T;
 
@@ -28,7 +28,7 @@ const PLACE: { [K in keyof Place]: Check<Place[K]> } = {
   span: whole(1, 12),
   rows: whole(1, 6),
   before: oneOf('none', 'some', 'more', 'edge'),
-  over: (value): value is Place['over'] => value === null || (isObject(value) && SIDE(value.x) && SIDE(value.y) && whole(-12, 12)(value.dx) && whole(-12, 12)(value.dy)),
+  over: (value): value is Place['over'] => value === null || (isObject(value) && SIDE(value.x) && SIDE(value.y) && Number.isInteger(value.dx) && Number.isInteger(value.dy)),
   overOnPhone: oneOf('keep', 'flow'),
   onPhone: oneOf('auto', 'show', 'menu', 'hide'),
   sticky: isFlag,
@@ -66,14 +66,20 @@ function known<T extends object>(checks: { [K in keyof T]: Check<T[K]> }, data: 
   return Object.fromEntries(Object.entries(data).filter(([key, value]) => Object.hasOwn(checks, key) && checks[key as keyof T](value))) as Partial<T>;
 }
 
+function readPlace(data: unknown): Partial<Place> {
+  const place = known(PLACE, data);
+  // Стара версія дозволяла зсунути елемент далі, ніж тепер.
+  return place.over ? { ...place, over: nudge(place.over, 0, 0) } : place;
+}
+
 function readItem(data: unknown, taken: Set<string>): Item[] {
   if (!isObject(data) || !KIND(data.kind)) return [];
   const id = isText(data.id) && data.id && !taken.has(data.id) ? data.id : newId();
   taken.add(id);
-  const place = known(PLACE, data.place);
+  const place = readPlace(data.place);
   const phone: Item['phone'] = {};
   if (isObject(data.phone)) {
-    const { mode, ...own } = known(PLACE, data.phone.place);
+    const { mode, ...own } = readPlace(data.phone.place);
     // Стара версія писала режим телефона сюди й сама ж його не показувала.
     if (mode && mode !== 'grid') place.phoneFlow = mode;
     const look = known(LOOK, data.phone.look);
