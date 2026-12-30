@@ -106,6 +106,6 @@ export function readPage(data: unknown): Page | null {
   return {
     site: { palette: isText(palette) ? palette : '', fonts: isText(fonts) ? fonts : '', corners: isText(corners) ? corners : '' },
     // На самій сторінці лежать лише блоки: на цьому тримаються відступи й перетягування.
-    items: data.items.flatMap((one) => readItem(one, taken)).map((item) => (item.kind === 'box' ? item : make('box', { name: 'Блок', place: { pad: 5 }, children: [item] }))),
+    items: data.items.flatMap((one) => readItem(one, taken)).map((item) => (item.kind === 'box' && !item.made ? item : make('box', { name: 'Блок', place: { pad: 5 }, children: [item] }))),
   };
 }

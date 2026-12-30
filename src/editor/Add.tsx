@@ -68,7 +68,8 @@ export function BlocksPanel({ site, photos, where, onAdd, onDrag }: { site: Site
   );
 }
 
-const PAPER = 1200;
+/** Трохи ширше за планшет: колонки ще такі, як на комп’ютері, а слова вже видно. */
+const PAPER = 980;
 
 /** Той самий показ, що й на сторінці, лише зменшений: видно, як блок виглядатиме в кольорах саме цього сайту. */
 const Thumb = memo(function Thumb({ part, site, photos }: { part: Part; site: SiteLook; photos: PhotoBook }) {

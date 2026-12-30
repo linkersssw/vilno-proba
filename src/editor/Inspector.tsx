@@ -139,6 +139,7 @@ function TextGroup(tools: Tools) {
         placeholder="Напиши тут"
         onChange={(event) => onCommit(setContent(page, item.id, { text: event.target.value }), { tag: `text-${item.id}` })}
       />
+      {tools.target === 'phone' && <p className="hint">Слова в комп’ютера й телефона спільні.</p>}
       {item.kind === 'text' && (
         <>
           <Field label="Стиль" changed={own('text')}>

@@ -200,6 +200,10 @@ export function Canvas(props: Props) {
 
   // Вибране зі структури, клавіатурою чи щойно додане має бути видно.
   useEffect(() => reveal(false), [selected, device, view, reveal]);
+  // Людина пише в панелі, а текст на сторінці росте й може сховатися під нею.
+  useEffect(() => {
+    if (document.activeElement?.matches('[data-words]')) reveal(true);
+  }, [page, reveal]);
 
   const onText = useCallback(
     (id: string, text: string) => {
@@ -226,6 +230,7 @@ export function Canvas(props: Props) {
       const ghost = makeGhost(start.id ? elementOf(boardOf(start.device)!, start.id) : null, now.current.scale);
       let drop: Drop | null = null;
       let frame = 0;
+      let moved = false;
       let one = start.device;
 
       const update = () => {
@@ -240,13 +245,14 @@ export function Canvas(props: Props) {
         setDrag({ id: start.id, device: one, touch, ...point, drop });
       };
       // Біля краю полотно гортається саме, інакше до сусіднього блока не дотягнутися.
+      // Щойно підняте біля краю ще нікуди не несуть, тому чекаємо на рух.
       const roll = () => {
         const area = scroller.current!.getBoundingClientRect();
         const edge = Math.min(70, area.height * 0.18);
         const up = area.top + edge - point.y;
         const down = point.y - (area.bottom - edge);
         const speed = up > 0 ? -up : down > 0 ? down : 0;
-        if (speed && point.x > area.left && point.x < area.right) {
+        if (moved && speed && point.x > area.left && point.x < area.right) {
           scroller.current!.scrollTop += Math.max(-16, Math.min(16, speed / 4));
           update();
         }
@@ -255,6 +261,7 @@ export function Canvas(props: Props) {
       const onMove = (event: PointerEvent) => {
         point.x = event.clientX;
         point.y = event.clientY;
+        moved ||= Math.hypot(point.x - start.x, point.y - start.y) > 14;
         update();
       };
       const finish = (event: Event) => {
@@ -353,9 +360,12 @@ export function Canvas(props: Props) {
     const start = element.getBoundingClientRect();
     const zoom = now.current.scale;
     const flow = parent ? flowOf(parent, one) : 'page';
+    const from = { x: event.clientX, y: event.clientY };
     let next: Page | null = null;
     follow(
       (move) => {
+        // Палець міг потрапити на ручку, коли гортали сторінку.
+        if (!next && Math.hypot(move.clientX - from.x, move.clientY - from.y) < 5) return;
         const { page: current, target: goal } = now.current;
         if (flow === 'grid' && host) {
           const inner = contentRect(host);
@@ -433,8 +443,8 @@ export function Canvas(props: Props) {
       pointermove: (next) => Math.hypot(next.clientX - from.x, next.clientY - from.y) > 8 && stop(),
       pointerup: () => stop(),
       pointercancel: () => stop(),
-      // Другий палець — це вже збільшення сторінки.
-      pointerdown: () => stop(),
+      // Другий палець — це вже збільшення сторінки. Перший дотик теж долітає сюди, і на нього не зважаємо.
+      pointerdown: (next) => next.isPrimary || stop(),
     }, () => clearTimeout(timer));
   };
 
@@ -524,7 +534,7 @@ export function Canvas(props: Props) {
             {item && marks.selected && !drag && (
               <div className={`mark mark-selected ${textId ? 'mark-typing' : ''} ${atEdge(marks.selected)}`} style={marks.selected}>
                 {!textId && (
-                  <div className={`tag tag-grab ${tagSide(marks.selected)} ${marks.selected.left > room * 0.55 ? 'tag-right' : ''}`} data-tool>
+                  <div className={`tag tag-grab ${tagSide(marks.selected)} ${marks.selected.left + tagWidth(titleOf(item)) > room ? 'tag-right' : ''}`} data-tool>
                     <span
                       title="Тягни, щоб перенести"
                       onPointerDown={(event) => {
@@ -594,6 +604,9 @@ function DropMarks({ drop, host, toStage }: { drop: Drop; host: HTMLElement | nu
 
 /** Напис стоїть над рамкою. Угорі сторінки місця нема: у великого він усередині, у малого — під ним. */
 const tagSide = (rect: Rect) => (rect.top > 46 ? '' : rect.height > 120 ? 'tag-inside' : 'tag-below');
+
+/** Приблизна ширина напису: біля правого краю він росте ліворуч, щоб не вилізти за екран. */
+const tagWidth = (title: string) => title.length * 8 + 76;
 
 /** Блок на всю ширину: рамка ззовні сховалася б за краєм екрана, тому вона всередині. */
 const atEdge = (rect: Rect) => (rect.left < 3 ? 'mark-inset' : '');

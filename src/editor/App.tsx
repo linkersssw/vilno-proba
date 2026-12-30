@@ -7,7 +7,7 @@ import { addBlock, duplicate, find, insert, leaveRow, moveIn, moveOut, pairUp, p
 import { fitted, type Part } from '../core/blocks.ts';
 import { cardOf } from '../core/list.ts';
 import type { PhotoBook } from '../core/looks.ts';
-import { flowOf, ordered, type Device, type Page, type Target } from '../core/model.ts';
+import { flowOf, isOver, ordered, seen, type Device, type Page, type Target } from '../core/model.ts';
 import { samplePage } from '../core/sample.ts';
 import { BlocksPanel, PartsPanel } from './Add.tsx';
 import { Canvas, type PanelDrag, type View } from './Canvas.tsx';
@@ -35,6 +35,21 @@ interface Action {
   run: () => void;
 }
 
+/** Той самий поділ, що в editor.css: вузьке вікно або телефон, повернутий набік. */
+const NARROW = '(max-width: 860px), (max-height: 500px) and (pointer: coarse)';
+const TIP = 'vilno-proba-tip';
+
+/** Чи вже казали, що елемент піднімається довгим натисканням. Без сховища промовчимо, щоб не повторювати щоразу. */
+function firstTouch(): boolean {
+  try {
+    if (localStorage.getItem(TIP)) return false;
+    localStorage.setItem(TIP, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const PANELS: Record<Panel, string> = { parts: 'Елементи', blocks: 'Готові блоки', tree: 'Структура' };
 const isGroup = (sheet: Sheet): sheet is GroupId => sheet !== null && sheet !== 'site' && !(sheet in PANELS);
 
@@ -42,7 +57,7 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
   const editor = useEditor();
   const { page, selected, commit, select, undo, redo } = editor;
   const photos = usePhotos(savedPhotos);
-  const narrow = useMedia('(max-width: 860px)');
+  const narrow = useMedia(NARROW);
   const [wanted, setWanted] = useState<View>(narrow ? 'phone' : 'desktop');
   const [active, setActive] = useState<Device>('desktop');
   // З телефона сайт роблять цілком, а на комп’ютері екран телефона відкривають, щоб його підправити.
@@ -51,6 +66,7 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [textId, setTextId] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
+  const previewButton = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<'new' | 'help' | null>(null);
   const [panelDrag, setPanelDrag] = useState<PanelDrag | null>(null);
   const [covered, setCovered] = useState<Record<string, string>>({});
@@ -80,11 +96,17 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
   const reportCovered = useCallback((next: Record<string, string>) => {
     setCovered((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
   }, []);
+  const startPanelDrag = (next: PanelDrag) => {
+    setPanelDrag(next);
+    // Панель знизу закривала б сторінку, на яку тягнуть.
+    if (narrow) setSheet(null);
+  };
   const endPanelDrag = useCallback(() => setPanelDrag(null), []);
   const endText = useCallback(() => setTextId(null), []);
 
   const choose = (id: string | null) => {
     select(id);
+    if (id && narrow && matchMedia('(pointer: coarse)').matches && firstTouch()) say('Затримай палець, щоб перетягнути');
     const next = find(page, id);
     if (sheet === 'site' ? id !== null : isGroup(sheet) && !(next && groupsOf(page, next).some((group) => group.id === sheet))) setSheet(null);
   };
@@ -170,9 +192,12 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
   const actions: Action[] = [];
   if (item) {
     const flow = parent ? flowOf(parent, device) : 'page';
-    const sideways = parent !== undefined && flow !== 'column' && flow !== 'page';
-    const earlier = shift(page, item.id, -1, target);
-    const later = shift(page, item.id, 1, target);
+    const sideways = parent !== undefined && flow !== 'column' && flow !== 'page' && !isOver(item, device);
+    // Закріплене поверх не стоїть у порядку, тож «Вище» для нього — це справді вище на око.
+    const over = isOver(item, device) ? seen(item, device).place.over : null;
+    const step = (by: -1 | 1) => (!over ? shift(page, item.id, by, target) : Math.abs(over.dy + by) > 12 ? page : setPlace(page, item.id, { over: { ...over, dy: over.dy + by } }, target));
+    const earlier = step(-1);
+    const later = step(1);
     const home = cardOf(page, item.id);
     const isCard = home?.card.id === item.id;
     // Будова в комп’ютера й телефона спільна. «Лише телефон» уміє тільки скласти готовий ряд інакше.
@@ -206,10 +231,16 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
 
   // ——— Клавіші ———
 
+  const closePreview = () => {
+    // Спершу редактор має ожити: неактивна кнопка фокуса не візьме.
+    flushSync(() => setPreview(false));
+    previewButton.current?.focus();
+  };
+
   const keys = useRef<(event: KeyboardEvent) => void>(() => {});
   keys.current = (event) => {
     if (preview) {
-      if (event.key === 'Escape') setPreview(false);
+      if (event.key === 'Escape') closePreview();
       return;
     }
     const at = event.target as HTMLElement;
@@ -244,8 +275,6 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  if (preview) return <Preview page={page} photos={photos.book} onClose={() => setPreview(false)} />;
-
   const tools: Tools | undefined = item && { page, item, photos: photos.book, device, target, covered: covered[item.id], onCommit: commit, onUpload: upload, onCopy: () => copy?.run() };
 
   const scopeSwitch = device === 'phone' && (
@@ -257,8 +286,8 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
 
   const panel = (which: Panel) => {
     switch (which) {
-      case 'parts': return <PartsPanel where={(part) => spotFor(page, selected, part, device).text} onAdd={addPart} onDrag={setPanelDrag} />;
-      case 'blocks': return <BlocksPanel site={page.site} photos={photos.book} where={path[0] && path[0].role !== 'footer' ? `Стане під блоком «${titleOf(path[0])}»` : 'Стане внизу сторінки'} onAdd={addReady} onDrag={setPanelDrag} />;
+      case 'parts': return <PartsPanel where={(part) => spotFor(page, selected, part, device).text} onAdd={addPart} onDrag={startPanelDrag} />;
+      case 'blocks': return <BlocksPanel site={page.site} photos={photos.book} where={path[0] && path[0].role !== 'footer' ? `Стане під блоком «${titleOf(path[0])}»` : 'Стане внизу сторінки'} onAdd={addReady} onDrag={startPanelDrag} />;
       case 'tree': return <Tree page={page} device={device} selected={selected} covered={covered} onSelect={choose} />;
     }
   };
@@ -266,115 +295,119 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
   const sitePanel = <SitePanel page={page} onCommit={commit} onNew={() => setDialog('new')} onSave={save} onOpen={openFile} onHelp={() => setDialog('help')} />;
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <strong className="brand">Проба редактора</strong>
-        <div className="group">
-          <button type="button" className="tool" aria-label="Скасувати" title="Скасувати, Ctrl+Z" disabled={!editor.canUndo} onClick={undo}><Icon name="undo" /></button>
-          <button type="button" className="tool" aria-label="Повернути" title="Повернути, Ctrl+Shift+Z" disabled={!editor.canRedo} onClick={redo}><Icon name="redo" /></button>
-        </div>
-        <div className="choice view" role="group" aria-label="Пристрій">
-          {([['desktop', 'Комп’ютер'], ['phone', 'Телефон'], ['both', 'Обидва']] as [View, string][]).filter(([value]) => !narrow || value !== 'both').map(([value, label]) => (
-            <button key={value} type="button" aria-label={label} aria-pressed={view === value} onClick={() => show(value)}><Icon name={value} />{!narrow && label}</button>
-          ))}
-        </div>
-        {narrow ? (
-          <button type="button" className="tool" aria-label="Вигляд сайту, новий сайт і копія" aria-pressed={shownSheet === 'site'} onClick={() => setSheet(shownSheet === 'site' ? null : 'site')}><Icon name="site" /></button>
-        ) : (
-          <button type="button" className="quiet" aria-pressed={!item} onClick={() => choose(null)}><Icon name="site" /> Сайт</button>
-        )}
-        <button type="button" className="main-button" onClick={() => setPreview(true)}><Icon name="eye" />Переглянути</button>
-      </header>
-
-      {!narrow && (
-        <aside className="panel left">
-          <div className="choice left-tabs" role="group" aria-label="Ліва панель">
-            {(['parts', 'blocks', 'tree'] as Panel[]).map((name) => <button key={name} type="button" aria-pressed={left === name} onClick={() => setLeft(name)}>{name === 'blocks' ? 'Блоки' : PANELS[name]}</button>)}
+    <>
+      {/* Під переглядом редактор лишається на місці: людина повертається туди, де зупинилася. */}
+      <div className="app" inert={preview}>
+        <header className="topbar">
+          <strong className="brand">Проба редактора</strong>
+          <div className="group">
+            <button type="button" className="tool" aria-label="Скасувати" title="Скасувати, Ctrl+Z" disabled={!editor.canUndo} onClick={undo}><Icon name="undo" /></button>
+            <button type="button" className="tool" aria-label="Повернути" title="Повернути, Ctrl+Shift+Z" disabled={!editor.canRedo} onClick={redo}><Icon name="redo" /></button>
           </div>
-          <div className="left-body" key={left}>{panel(left)}</div>
-        </aside>
-      )}
-
-      <main className="middle">
-        <div className="pathbar">
-          {narrow && <button type="button" className="tool" aria-label="Структура сторінки" aria-pressed={shownSheet === 'tree'} onClick={() => setSheet(shownSheet === 'tree' ? null : 'tree')}><Icon name="layers" /></button>}
-          <Path items={path.map((one) => ({ id: one.id, title: titleOf(one) }))} onSelect={choose} />
-          {!narrow && (
-            <div className="actions">
-              {actions.map((action) => (
-                <button key={action.icon} type="button" className="tool" aria-label={action.name} title={action.keys ? `${action.name}, ${action.keys}` : action.name} disabled={action.off ?? false} onClick={action.run}>
-                  <Icon name={action.icon} />{(action.icon === 'pair' || action.icon === 'leave') && action.short}
-                </button>
-              ))}
-            </div>
+          <div className="choice view" role="group" aria-label="Пристрій">
+            {([['desktop', 'Комп’ютер'], ['phone', 'Телефон'], ['both', 'Обидва']] as [View, string][]).filter(([value]) => !narrow || value !== 'both').map(([value, label]) => (
+              <button key={value} type="button" aria-label={label} aria-pressed={view === value} onClick={() => show(value)}><Icon name={value} />{!narrow && label}</button>
+            ))}
+          </div>
+          {narrow ? (
+            <button type="button" className="tool" aria-label="Вигляд сайту, новий сайт і копія" aria-pressed={shownSheet === 'site'} onClick={() => setSheet(shownSheet === 'site' ? null : 'site')}><Icon name="site" /></button>
+          ) : (
+            <button type="button" className="quiet" aria-pressed={!item} onClick={() => choose(null)}><Icon name="site" /> Сайт</button>
           )}
-        </div>
-        {!editor.saved && (
-          <p className="banner" role="alert">
-            Браузер не дає зберігати. Закриєш вкладку — зміни зникнуть. <button type="button" onClick={save}>Зберегти копію</button>
-          </p>
+          <button ref={previewButton} type="button" className="main-button" onClick={() => setPreview(true)}><Icon name="eye" />Переглянути</button>
+        </header>
+
+        {!narrow && (
+          <aside className="panel left">
+            <div className="choice left-tabs" role="group" aria-label="Ліва панель">
+              {(['parts', 'blocks', 'tree'] as Panel[]).map((name) => <button key={name} type="button" aria-pressed={left === name} onClick={() => setLeft(name)}>{name === 'blocks' ? 'Блоки' : PANELS[name]}</button>)}
+            </div>
+            <div className="left-body" key={left}>{panel(left)}</div>
+          </aside>
         )}
-        <Canvas
-          page={page}
-          photos={photos.book}
-          view={view}
-          device={device}
-          target={target}
-          narrow={narrow}
-          selected={selected}
-          textId={textId}
-          panelDrag={panelDrag}
-          onPanelDragEnd={endPanelDrag}
-          onDevice={setActive}
-          onSelect={choose}
-          onOpen={open}
-          onTextEnd={endText}
-          onAdd={openPanel}
-          onCommit={commit}
-          onCovered={reportCovered}
-        />
-        <div className="toast-place" role="status">
-          {toast && (
-            <div className="toast">
-              {toast.text}
-              {toast.undo && editor.canUndo && <button type="button" onClick={() => { undo(); setToast(null); }}>Повернути</button>}
-            </div>
+
+        <main className="middle">
+          <div className="pathbar">
+            {narrow && <button type="button" className="tool" aria-label="Структура сторінки" aria-pressed={shownSheet === 'tree'} onClick={() => setSheet(shownSheet === 'tree' ? null : 'tree')}><Icon name="layers" /></button>}
+            <Path items={path.map((one) => ({ id: one.id, title: titleOf(one) }))} onSelect={choose} />
+            {!narrow && (
+              <div className="actions">
+                {actions.map((action) => (
+                  <button key={action.icon} type="button" className="tool" aria-label={action.name} title={action.keys ? `${action.name}, ${action.keys}` : action.name} disabled={action.off ?? false} onClick={action.run}>
+                    <Icon name={action.icon} />{(action.icon === 'pair' || action.icon === 'leave') && action.short}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {!editor.saved && (
+            <p className="banner" role="alert">
+              Браузер не дає зберігати. Закриєш вкладку — зміни зникнуть. <button type="button" onClick={save}>Зберегти копію</button>
+            </p>
           )}
-        </div>
-      </main>
+          <Canvas
+            page={page}
+            photos={photos.book}
+            view={view}
+            device={device}
+            target={target}
+            narrow={narrow}
+            selected={selected}
+            textId={textId}
+            panelDrag={panelDrag}
+            onPanelDragEnd={endPanelDrag}
+            onDevice={setActive}
+            onSelect={choose}
+            onOpen={open}
+            onTextEnd={endText}
+            onAdd={openPanel}
+            onCommit={commit}
+            onCovered={reportCovered}
+          />
+          <div className="toast-place" role="status">
+            {toast && (
+              <div className="toast">
+                {toast.text}
+                {toast.undo && editor.canUndo && <button type="button" onClick={() => { undo(); setToast(null); }}>Повернути</button>}
+              </div>
+            )}
+          </div>
+        </main>
 
-      {!narrow && (
-        <aside className="panel right">
-          {tools ? (
-            <Inspector key={tools.item.id} {...tools} scope={scopeSwitch ? <div className="scope-row"><span>Вигляд міняю</span>{scopeSwitch}</div> : <p className="scope"><Icon name="desktop" /> Телефон візьме те саме</p>} />
-          ) : sitePanel}
-        </aside>
-      )}
+        {!narrow && (
+          <aside className="panel right">
+            {tools ? (
+              <Inspector key={tools.item.id} {...tools} scope={scopeSwitch ? <div className="scope-row"><span>Вигляд міняю</span>{scopeSwitch}</div> : <p className="scope"><Icon name="desktop" /> Телефон візьме те саме</p>} />
+            ) : sitePanel}
+          </aside>
+        )}
 
-      {narrow && (
-        <Dock
-          actions={actions}
-          groups={groups}
-          sheet={shownSheet}
-          onSheet={setSheet}
-          scope={scopeSwitch}
-          // Вибраний контейнер найчастіше хочуть наповнити, а порожню сторінку — почати з блока.
-          onAdd={() => setSheet(item ? 'parts' : 'blocks')}
-        >
-          {shownSheet === 'site' ? sitePanel : isGroup(shownSheet) ? tools && <GroupBody id={shownSheet} {...tools} /> : shownSheet && panel(shownSheet)}
-        </Dock>
-      )}
+        {narrow && (
+          <Dock
+            actions={actions}
+            groups={groups}
+            sheet={shownSheet}
+            onSheet={setSheet}
+            scope={scopeSwitch}
+            // Вибраний контейнер найчастіше хочуть наповнити, а порожню сторінку — почати з блока.
+            onAdd={() => setSheet(item ? 'parts' : 'blocks')}
+          >
+            {shownSheet === 'site' ? sitePanel : isGroup(shownSheet) ? tools && <GroupBody id={shownSheet} {...tools} /> : shownSheet && panel(shownSheet)}
+          </Dock>
+        )}
 
-      {dialog === 'new' && (
-        <Dialog title="Новий сайт" onClose={() => setDialog(null)}>
-          <p>Теперішній сайт зникне з редактора. Якщо він ще потрібен, спершу збережи копію у файл.</p>
-          <button type="button" className="wide-button" onClick={save}><Icon name="download" /> Зберегти копію теперішнього</button>
-          <button type="button" className="wide-button" onClick={() => startNew({ site: page.site, items: [] })}>Почати з порожньої сторінки</button>
-          <button type="button" className="wide-button" onClick={() => startNew(samplePage())}>Почати з прикладу крамниці</button>
-        </Dialog>
-      )}
-      {dialog === 'help' && <Help narrow={narrow} onClose={() => setDialog(null)} />}
-    </div>
+        {dialog === 'new' && (
+          <Dialog title="Новий сайт" onClose={() => setDialog(null)}>
+            <p>Теперішній сайт зникне з редактора. Якщо він ще потрібен, спершу збережи копію у файл.</p>
+            <button type="button" className="wide-button" onClick={save}><Icon name="download" /> Зберегти копію теперішнього</button>
+            <button type="button" className="wide-button" onClick={() => startNew({ site: page.site, items: [] })}>Почати з порожньої сторінки</button>
+            <button type="button" className="wide-button" onClick={() => startNew(samplePage())}>Почати з прикладу крамниці</button>
+          </Dialog>
+        )}
+        {dialog === 'help' && <Help narrow={narrow} onClose={() => setDialog(null)} />}
+      </div>
+      {preview && <Preview page={page} photos={photos.book} onClose={closePreview} />}
+    </>
   );
 }
 
@@ -382,10 +415,11 @@ export function App({ savedPhotos }: { savedPhotos: PhotoBook }) {
 function Path({ items, onSelect }: { items: { id: string; title: string }[]; onSelect: (id: string | null) => void }) {
   const nav = useRef<HTMLElement>(null);
   const end = items.at(-1)?.id;
+  const all = items.map((one) => one.id + one.title).join();
   useEffect(() => {
     if (nav.current) nav.current.scrollLeft = nav.current.scrollWidth;
-  }, [end]);
-  if (!items.length) return <p className="path-hint">Натисни на будь-що на сторінці, щоб змінити</p>;
+  }, [all]);
+  if (!items.length) return <p className="path-hint">Натисни на те, що хочеш змінити</p>;
   return (
     <nav ref={nav} aria-label="Шлях до вибраного">
       <button type="button" onClick={() => onSelect(null)}>Сторінка</button>

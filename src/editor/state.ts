@@ -11,14 +11,18 @@ const KEY = 'vilno-proba-1';
 /** tag збирає дрібні зміни підряд (літеру за літерою) в один крок історії. */
 export type Commit = (page: Page, options?: { select?: string | null; tag?: string }) => void;
 
-interface State {
+/** Разом зі сторінкою пам’ятаємо вибір: повернуте після видалення знову вибране, і його видно. */
+interface Step {
   page: Page;
-  past: Page[];
-  future: Page[];
+  selected: string | null;
+}
+
+interface State extends Step {
+  past: Step[];
+  future: Step[];
   /** Що міняли останнім. Набір тексту підряд — один крок історії, а не крок на літеру. */
   tag: string;
   at: number;
-  selected: string | null;
 }
 
 type Action =
@@ -39,7 +43,7 @@ function reduce(state: State, action: Action): State {
       const joined = action.tag !== undefined && action.tag === state.tag && action.now - state.at < 1200;
       return {
         page: action.page,
-        past: joined ? state.past : [...state.past, state.page].slice(-100),
+        past: joined ? state.past : [...state.past, { page: state.page, selected: state.selected }].slice(-100),
         future: [],
         tag: action.tag ?? '',
         at: action.now,
@@ -47,14 +51,14 @@ function reduce(state: State, action: Action): State {
       };
     }
     case 'undo': {
-      const page = state.past.at(-1);
-      if (!page) return state;
-      return { ...state, page, past: state.past.slice(0, -1), future: [state.page, ...state.future], tag: '', selected: keep(page, state.selected) };
+      const step = state.past.at(-1);
+      if (!step) return state;
+      return { ...state, ...step, past: state.past.slice(0, -1), future: [{ page: state.page, selected: state.selected }, ...state.future], tag: '' };
     }
     case 'redo': {
-      const page = state.future[0];
-      if (!page) return state;
-      return { ...state, page, past: [...state.past, state.page], future: state.future.slice(1), tag: '', selected: keep(page, state.selected) };
+      const step = state.future[0];
+      if (!step) return state;
+      return { ...state, ...step, past: [...state.past, { page: state.page, selected: state.selected }], future: state.future.slice(1), tag: '' };
     }
   }
 }

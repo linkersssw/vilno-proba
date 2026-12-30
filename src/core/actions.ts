@@ -172,6 +172,12 @@ function put(list: Item[], item: Item, beforeId: string | null): Item[] {
   return at === -1 ? [...list, item] : [...list.slice(0, at), item, ...list.slice(at)];
 }
 
+/** Те саме для списку однакових карток: він спершу вдягає новенького так, як решту. */
+function join(parent: Item, item: Item, beforeId: string | null, whole: boolean): Item {
+  const cards = adopt(parent, item, whole);
+  return { ...parent, children: put(cards.slice(0, -1), cards.at(-1)!, beforeId) };
+}
+
 /** Місце, куди стане елемент. */
 export type Spot =
   | { type: 'in'; parentId: string | null; beforeId: string | null }
@@ -206,14 +212,19 @@ function wrap(target: Item, item: Item, side: 'before' | 'after', mode: 'row' | 
   });
 }
 
-function place(items: Item[], item: Item, spot: Spot, device: Device): Item[] {
+function place(items: Item[], item: Item, spot: Spot, device: Device, whole: boolean): Item[] {
   if (spot.type === 'beside') return mapItem(items, spot.targetId, (target) => wrap(target, item, spot.side, spot.mode, device));
   if (spot.parentId === null) {
-    // На самій сторінці лежать лише блоки, тому дрібний елемент отримує свій блок.
-    const block = item.kind === 'box' ? item : make('box', { name: 'Новий блок', place: { pad: 5 }, children: [item] });
+    // На самій сторінці лежать лише блоки, тому дрібний елемент отримує свій блок. І ряд, який зробив редактор: він колись розпадеться.
+    const block = item.kind === 'box' && !item.made ? item : make('box', { name: 'Новий блок', place: { pad: 5 }, children: [item] });
     return put(items, block, spot.beforeId);
   }
-  return mapItem(items, spot.parentId, (parent) => ({ ...parent, children: put(parent.children, adopt(parent, item), spot.beforeId) }));
+  return mapItem(items, spot.parentId, (parent) => {
+    const next = join(parent, item, spot.beforeId, whole);
+    // На телефоні поставили в ряд. З великим елементом він сам склався б у стовпчик, а людина цілилася саме в ряд.
+    const broken = device === 'phone' && flowOf(parent, 'phone') === 'row' && flowOf(next, 'phone') !== 'row';
+    return broken ? { ...next, place: { ...next.place, phoneFlow: 'row' } } : next;
+  });
 }
 
 /** Збоку від картки в списку стає ще одна картка: ряд усередині списку його зламав би. */
@@ -236,7 +247,7 @@ function alsoOnPhone(page: Page, id: string, spot: Spot, device: Device): Page {
 export function insert(page: Page, item: Item, where: Spot, device: Device = 'desktop'): Page {
   const spot = straight(page, where);
   const inCard = cardOf(page, spot.type === 'in' ? spot.parentId : spot.targetId);
-  const next = { ...page, items: place(page.items, inCard ? bare(item) : item, spot, device) };
+  const next = { ...page, items: place(page.items, inCard ? bare(item) : item, spot, device, false) };
   return settled(alsoOnPhone(next, item.id, spot, device), item.id);
 }
 
@@ -274,7 +285,7 @@ export function move(page: Page, id: string, where: Spot, device: Device = 'desk
     const at = list.findIndex((other) => other.id === id);
     if (at !== -1 && (list[at + 1]?.id ?? null) === spot.beforeId) return page;
   }
-  const next = { ...page, items: tidy(place(take(page.items, id), to && !from ? bare(item) : item, spot, device)) };
+  const next = { ...page, items: tidy(place(take(page.items, id), to && to.card !== from?.card ? bare(item) : item, spot, device, true)) };
   return settled(alsoOnPhone(next, id, spot, device), id);
 }
 

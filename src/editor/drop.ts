@@ -80,13 +80,14 @@ export function findDrop(ask: Ask): Drop {
     return { ...drop, spot: { type: 'order', parentId: parent.id, beforeId: drop.spot.beforeId }, text: `${drop.text}, лише на телефоні` };
   }
 
+  const hit = hitItem(ask);
   // Однакові картки: елемент живе у своїй картці, а сама картка стає лише поруч з іншими.
   const home = cardOf(page, id);
-  if (home && home.card.id !== id && !near(board, home.card.id, x, y)) {
-    return { ...NO, text: 'Картки однакові, тому елемент лишається у своїй' };
+  if (home && home.card.id !== id) {
+    if (!near(board, home.card.id, x, y)) return { ...NO, text: 'Картки однакові, тому елемент лишається у своїй' };
+    if (!hit || !pathTo([home.card], hit.id).length) return into(ask, home.card);
   }
 
-  const hit = hitItem(ask);
   if (!hit) {
     const area = board.getBoundingClientRect();
     if (x < area.left || x > area.right) return { ...NO, text: 'Тягни на сторінку' };
@@ -98,6 +99,10 @@ export function findDrop(ask: Ask): Drop {
 
   const rect = elementOf(board, hit.id)!.getBoundingClientRect();
   const host = parentOf(page, hit.id);
+
+  // Список складається з карток, тому фото чи текст кладуть у найближчу картку, а не між ними.
+  if (!box && hit.list) return into(ask, closest(kidsOf(ask, hit), x, y)?.item ?? hit);
+  if (!box && host?.list) return into(ask, hit);
 
   if (hit.kind === 'box') {
     if (!host) {
@@ -154,6 +159,12 @@ function kidsOf({ board, device, id }: Ask, parent: Item): Kid[] {
   });
 }
 
+/** Хто найближче до курсора. Відстань угору й униз важить більше: спершу шукаємо у своєму рядку. */
+function closest(kids: Kid[], x: number, y: number): Kid | undefined {
+  const distance = ({ rect }: Kid) => Math.hypot(Math.max(rect.left - x, 0, x - rect.right), Math.max(rect.top - y, 0, y - rect.bottom) * 2);
+  return kids.reduce<Kid | undefined>((best, kid) => (best && distance(best) <= distance(kid) ? best : kid), undefined);
+}
+
 /** Між блоками сторінки. */
 function between(ask: Ask): Drop {
   const { board, page, id, y } = ask;
@@ -207,12 +218,7 @@ function into(ask: Ask, parent: Item): Drop {
     return among(parent, element, kids, at === -1 ? kids.length : at, 'column');
   }
 
-  const distance = ({ rect }: Kid) =>
-    Math.hypot(Math.max(rect.left - x, 0, x - rect.right), Math.max(rect.top - y, 0, y - rect.bottom) * 2);
-  let nearest = 0;
-  kids.forEach((kid, index) => {
-    if (distance(kid) < distance(kids[nearest]!)) nearest = index;
-  });
+  const nearest = kids.indexOf(closest(kids, x, y)!);
   const { rect } = kids[nearest]!;
   return among(parent, element, kids, x < rect.left + rect.width / 2 ? nearest : nearest + 1, 'row', nearest);
 }

@@ -26,10 +26,20 @@ export function twinsOf(page: Page, id: string): string[] {
   return others.flatMap((one) => flat(one.children).filter((item) => slotOf(item) === slot).map((item) => item.id));
 }
 
-/** Прийшло в картку ззовні: старі місця тут нічого не означають. */
-export function bare(item: Item): Item {
-  const { slot, ...rest } = item;
-  return { ...rest, children: item.children.map(bare) };
+/** Прийшло в картку ззовні. Старе місце могло б збігтися з чужим, а список у картці ми не дозволяємо. */
+export function bare({ list, apart, ...item }: Item): Item {
+  return { ...item, slot: newId(), children: item.children.map(bare) };
+}
+
+/** Доки список був вимкнений, в одну картку могли покласти двох із того самого місця. Другий дістає своє. */
+function distinct(card: Item): Item {
+  const taken = new Set<string>();
+  const walk = (item: Item): Item => {
+    const slot = taken.has(slotOf(item)) ? newId() : slotOf(item);
+    taken.add(slot);
+    return { ...item, slot, children: item.children.map(walk) };
+  };
+  return { ...card, children: card.children.map(walk) };
 }
 
 /** Порядок на телефоні записано через id, а вони в кожної картки свої. */
@@ -86,6 +96,12 @@ function dress(pattern: Item, card: Item, rules: Fits[], missing: 'copy' | 'hide
   return same(card, next) ? card : next;
 }
 
+/** Що з картки не знайшло собі місця за зразком. Без цього перевдягання мовчки губило б слова й фото. */
+function leftover(card: Item, dressed: Item): Item[] {
+  const used = new Set(flat(dressed.children).map((one) => one.id));
+  return flat(card.children).filter((one) => one.kind !== 'box' && !used.has(one.id));
+}
+
 /** Решта карток списку стає такою, як та, у якій щойно щось змінили. */
 export function alike(page: Page, id: string): Page {
   const home = cardOf(page, id);
@@ -95,12 +111,20 @@ export function alike(page: Page, id: string): Page {
   return children.every((one, at) => one === list.children[at]) ? page : replace(page, list.id, (old) => ({ ...old, children }));
 }
 
-/** Новий елемент у готовому списку стає ще однією карткою, такою, як решта. */
-export function adopt(list: Item, item: Item): Item {
-  const cards = list.children.filter((child) => child.kind === 'box' && child.id !== item.id);
+/**
+ * Новий елемент у готовому списку стає ще однією карткою, такою, як решта. Повертає всіх дітей списку, нова картка остання.
+ * whole: елемент перенесли зі сторінки, тож нічого з нього губити не можна. Чого в картках немає, те в решти з’являється схованим.
+ */
+export function adopt(list: Item, item: Item, whole: boolean): Item[] {
+  const cards = list.children.filter((child) => child.kind === 'box');
   const pattern = cards.find((child) => !child.apart) ?? cards[0];
-  if (!list.list || !pattern) return item;
-  return dress(pattern, item.kind === 'box' ? item : make('box', { name: pattern.name, children: [item] }), BY_LOOK, 'copy');
+  if (!list.list || !pattern) return [...list.children, item];
+  const given = item.kind === 'box' ? item : make('box', { name: pattern.name, children: [item] });
+  const card = dress(pattern, given, BY_LOOK, 'copy');
+  const extra = whole ? leftover(given, card).map(bare) : [];
+  if (!extra.length) return [...list.children, card];
+  const wide = { ...card, children: [...card.children, ...extra] };
+  return [...list.children.map((one) => (one.kind === 'box' ? dress(wide, one, BY_SLOT, 'hide') : one)), wide];
 }
 
 /** Чи схожі діти контейнера на картки одного списку. Список у списку не дозволяємо: незрозуміло було б, яка картка головна. */
@@ -112,11 +136,16 @@ export function canList({ children }: Item): boolean {
 export function setList(page: Page, id: string, on: boolean): Page {
   return replace(page, id, ({ list, ...item }) => {
     if (!on) return item;
-    // За зразок беремо найповнішу картку, тоді ні в кого нічого не губиться.
     const size = (one: Item) => flat(one.children).length;
     const cards = item.children.filter((child) => child.kind === 'box');
-    const pattern = cards.find((one) => cards.every((other) => size(other) <= size(one)));
-    return { ...item, list: true, children: item.children.map((one) => (!pattern || one === pattern || one.kind !== 'box' ? one : dress(pattern, one, BY_LOOK, 'hide'))) };
+    const fullest = cards.find((one) => cards.every((other) => size(other) <= size(one)));
+    if (!fullest) return { ...item, list: true };
+    // За зразок беремо найповнішу картку. Чого в ній бракує проти решти, те додаємо схованим.
+    const pattern = cards.reduce((wide, one) => {
+      const extra = one === fullest ? [] : leftover(one, dress(wide, one, BY_LOOK, 'hide'));
+      return { ...wide, children: [...wide.children, ...extra.map((lost) => ({ ...bare(lost), id: newId(), content: { ...lost.content, off: true } }))] };
+    }, distinct(fullest));
+    return { ...item, list: true, children: item.children.map((one) => (one.kind !== 'box' ? one : one === fullest ? pattern : dress(pattern, one, BY_LOOK, 'hide'))) };
   });
 }
 

@@ -76,6 +76,16 @@ test('дрібний елемент на самій сторінці отрим�
   assert.equal(pathTo(page.items, 'name').length, 2);
 });
 
+test('ряд, який винесли на саму сторінку, отримує свій блок і потім може спокійно розпастися', () => {
+  const paired = move(sample(), 'title', { type: 'beside', targetId: 'cards', side: 'before', mode: 'row' });
+  const row = parentOf(paired, 'title')!;
+  assert.equal(row.made, true);
+  let page = move(paired, row.id, { type: 'in', parentId: null, beforeId: null });
+  page = remove(page, 'cards');
+  assert.ok(page.items.every((item) => item.kind === 'box'));
+  assert.equal(parentOf(page, 'title')!.id, page.items.at(-1)!.id);
+});
+
 test('телефон тримає лише відмінності', () => {
   let page = setPlace(sample(), 'a', { gap: 5 }, 'phone');
   assert.deepEqual(find(page, 'a')!.phone.place, { gap: 5 });
@@ -254,6 +264,17 @@ test('третій елемент стає в готовий ряд, а не р�
   assert.equal(find(page, 'block')!.children.length, 2);
 });
 
+test('на телефоні поставили в ряд велике — він і там лишився рядом', () => {
+  const price = make('box', { id: 'price', place: { mode: 'row' }, children: [make('text', { id: 'sum', content: { text: '420 грн' } }), make('button', { id: 'buy', content: { text: 'Купити' } })] });
+  const page = stacked(price, make('photo', { id: 'photo' }));
+  assert.equal(flowOf(find(page, 'price')!, 'phone'), 'row');
+  const spot = { type: 'in', parentId: 'price', beforeId: null } as const;
+  assert.equal(flowOf(find(move(page, 'photo', spot, 'phone'), 'price')!, 'phone'), 'row');
+  assert.equal(flowOf(find(insert(page, make('photo'), spot, 'phone'), 'price')!, 'phone'), 'row');
+  // З комп’ютера телефон не бачили, тому там він складає велике, як завжди.
+  assert.equal(flowOf(find(move(page, 'photo', spot, 'desktop'), 'price')!, 'phone'), 'column');
+});
+
 test('останній елемент стає поруч із попереднім', () => {
   const page = pairUp(stacked(make('text', { id: 'one' }), make('photo', { id: 'two' })), 'two', 'desktop');
   assert.equal(flowOf(parentOf(page, 'two')!, 'desktop'), 'row');
@@ -332,6 +353,11 @@ const shop = (...cards: Item[]): Page =>
 const cardsOf = (page: Page) => find(page, 'cards')!.children;
 const texts = (item: Item): string[] => [item.content.text, ...item.children.flatMap(texts)].filter((text) => text !== undefined);
 const kinds = (page: Page) => cardsOf(page).map((one) => one.children.map((child) => child.kind).join(' '));
+/** Два елементи з одним id — це один елемент, показаний двічі: другий уже не вибрати й не змінити. */
+const twice = (page: Page) => {
+  const all = flat(page.items).map((one) => one.id);
+  return all.filter((id, at) => all.indexOf(id) !== at);
+};
 
 test('змінили тло однієї картки — змінилося в усіх, а тексти лишилися свої', () => {
   const page = setLook(shop(), 'b', { fill: 'dark' }, 'desktop');
@@ -418,6 +444,15 @@ test('список із різних карток нічого не губить
   assert.deepEqual(texts(find(page, 'b')!), ['Туман', 'Купити', 'Новинка']);
 });
 
+test('у кожної картки було щось своє — після «Однакові картки» є все, а чуже сховано', () => {
+  const second = make('box', { id: 'b', children: [make('photo', { id: 'b-photo' }), make('badge', { id: 'b-badge', content: { text: 'Новинка' } })] });
+  const page = shop(card('a', 'Сутінки'), second);
+  assert.deepEqual(twice(page), []);
+  assert.deepEqual(kinds(page), ['photo text button badge', 'photo text button badge']);
+  assert.deepEqual(cardsOf(page).map((one) => one.children.map((child) => child.content.off ?? false)), [[false, false, false, true], [false, true, true, false]]);
+  assert.equal(find(page, 'b-badge')!.content.text, 'Новинка');
+});
+
 test('ціна потрапляє на місце ціни, навіть якщо в картці немає опису', () => {
   const price = (id: string, text: string) => make('text', { id, name: 'Ціна', content: { text }, look: { text: 'heading' } });
   const about = make('text', { id: 'about', name: 'Опис', content: { text: 'Кедр і дим' } });
@@ -442,6 +477,17 @@ test('чужий контейнер у списку вбирається як р
   assert.equal(last.look.fill, 'card');
   assert.deepEqual(last.children.map((child) => child.kind), ['photo', 'text', 'button']);
   assert.equal(last.children[1]!.content.text, 'Четверта');
+});
+
+test('перенесене в список не губиться: чого в картках немає, те в решти з’являється схованим', () => {
+  const other = make('box', { id: 'other', children: [make('photo', { id: 'other-photo' }), make('text', { id: 'other-text', content: { text: 'Четверта' } }), make('badge', { id: 'other-badge', content: { text: 'Новинка' } })] });
+  const base = insert(shop(), other, { type: 'in', parentId: 'block', beforeId: null });
+  const page = move(base, 'other', { type: 'in', parentId: 'cards', beforeId: null });
+  assert.deepEqual(kinds(page), ['photo text button badge', 'photo text button badge', 'photo text button badge', 'photo text button badge']);
+  assert.deepEqual(cardsOf(page).map((one) => one.children[3]!.content.off ?? false), [true, true, true, false]);
+  assert.equal(find(page, 'other-badge')!.content.text, 'Новинка');
+  // Нова картка з панелі — лише заготовка, її зайве нікому не потрібне.
+  assert.equal(kinds(insert(shop(), other, { type: 'in', parentId: 'cards', beforeId: null })).at(-1), 'photo text button');
 });
 
 test('кинули біля картки збоку — стало ще однією карткою, а не рядом у списку', () => {
@@ -469,6 +515,37 @@ test('копія всього списку живе окремо від перш
   const page = setLook(copy.page, second.children[0]!.id, { fill: 'dark' }, 'desktop');
   assert.deepEqual(find(page, copy.id)!.children.map((one) => one.look.fill), ['dark', 'dark', 'dark']);
   assert.deepEqual(cardsOf(page).map((one) => one.look.fill), ['card', 'card', 'card']);
+});
+
+test('частина картки, яку забрали зі списку, повертається туди окремим елементом', () => {
+  const out = move(shop(), 'a', { type: 'in', parentId: 'block', beforeId: null });
+  const page = move(out, 'a-photo', { type: 'in', parentId: 'b', beforeId: null });
+  assert.deepEqual(twice(page), []);
+  assert.deepEqual(kinds(page), ['photo text button photo', 'photo text button photo']);
+});
+
+test('картка одного списку лягає в картку іншого й нічого не подвоює', () => {
+  const copy = duplicate(shop(), 'cards');
+  const goal = find(copy.page, copy.id)!.children[0]!.id;
+  const page = move(copy.page, 'a', { type: 'in', parentId: goal, beforeId: null });
+  assert.deepEqual(twice(page), []);
+  assert.deepEqual(kinds(page), ['photo text button', 'photo text button']);
+  assert.deepEqual(find(page, copy.id)!.children.map((one) => one.children.length), [4, 4, 4]);
+});
+
+test('список, який поклали в картку іншого списку, стає звичайним контейнером', () => {
+  const copy = duplicate(shop(), 'cards');
+  const page = move(copy.page, copy.id, { type: 'in', parentId: 'a', beforeId: null });
+  assert.deepEqual(twice(page), []);
+  assert.deepEqual(flat(page.items).filter((one) => one.list).map((one) => one.id), ['cards']);
+});
+
+test('список вимкнули, кнопку перенесли в сусідню картку, увімкнули знову — кнопок там дві', () => {
+  let page = setList(shop(), 'cards', false);
+  page = move(page, 'a-buy', { type: 'in', parentId: 'b', beforeId: null });
+  page = setList(page, 'cards', true);
+  assert.deepEqual(twice(page), []);
+  assert.deepEqual(kinds(page), ['photo text button button', 'photo text button button', 'photo text button button']);
 });
 
 test('зміна в списку не міняє стару сторінку', () => {
