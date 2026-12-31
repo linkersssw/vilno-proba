@@ -3,12 +3,15 @@ import { test } from 'node:test';
 import {
   appendBelow,
   findBelow,
+  findElement,
   findNeighbor,
   findPartner,
   findPhoneLayout,
   placeApart,
   placeBeside,
+  setButtonLook,
   setPhoneLayout,
+  setText,
 } from './actions.ts';
 import { emptyHistory, record, redo, undo } from './history.ts';
 
@@ -187,4 +190,57 @@ test('«Додати знизу» зберігає вибір для телеф�
 test('після «Окремо» нова пара знову стоїть на телефоні поруч', () => {
   const page = setPhoneLayout(makePage([['a', 'b']]), 'a', 'stacked');
   assert.equal(findPhoneLayout(placeBeside(placeApart(page, 'a'), 'a'), 'a'), 'beside');
+});
+
+const mixed = () => ({
+  blocks: [
+    {
+      id: 'block',
+      rows: [
+        {
+          columns: [
+            [{ id: 'photo', kind: 'photo', src: 'photo.jpg', alt: 'Старий опис' }],
+            [
+              { id: 'heading', kind: 'heading', text: 'Заголовок' },
+              { id: 'button', kind: 'button', text: 'Кнопка', look: 'filled' },
+            ],
+          ],
+          phone: 'stacked',
+        },
+      ],
+    },
+  ],
+});
+
+test('findElement знаходить елемент у будь-якій колонці', () => {
+  assert.equal(findElement(mixed(), 'button')?.text, 'Кнопка');
+  assert.equal(findElement(mixed(), 'x'), null);
+});
+
+test('setText міняє напис лише свого елемента й не чіпає ряд', () => {
+  const page = deepFreeze(mixed());
+  const next = setText(page, 'heading', 'Новий');
+  const expected = mixed();
+  expected.blocks[0].rows[0].columns[1][0].text = 'Новий';
+  assert.deepEqual(next, expected);
+});
+
+test('для фото setText міняє опис', () => {
+  const photo = findElement(setText(mixed(), 'photo', 'Новий опис'), 'photo');
+  assert.deepEqual(photo, { id: 'photo', kind: 'photo', src: 'photo.jpg', alt: 'Новий опис' });
+});
+
+test('setButtonLook міняє вигляд кнопки, а решту елементів не чіпає', () => {
+  const page = deepFreeze(mixed());
+  assert.equal(findElement(setButtonLook(page, 'button', 'outlined'), 'button').look, 'outlined');
+  assert.equal(setButtonLook(page, 'heading', 'outlined'), page);
+});
+
+test('той самий напис чи вигляд і невідомий елемент нічого не міняють', () => {
+  const page = mixed();
+  assert.equal(setText(page, 'heading', 'Заголовок'), page);
+  assert.equal(setText(page, 'photo', 'Старий опис'), page);
+  assert.equal(setText(page, 'x', 'Новий'), page);
+  assert.equal(setButtonLook(page, 'button', 'filled'), page);
+  assert.equal(setButtonLook(page, 'x', 'filled'), page);
 });

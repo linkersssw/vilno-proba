@@ -2,7 +2,9 @@ export type PageElement =
   | { id: string; kind: 'photo'; src: string; alt: string }
   | { id: string; kind: 'heading'; text: string }
   | { id: string; kind: 'text'; text: string }
-  | { id: string; kind: 'button'; text: string; look: 'filled' | 'outlined' };
+  | { id: string; kind: 'button'; text: string; look: ButtonLook };
+
+export type ButtonLook = 'filled' | 'outlined';
 
 /** Елементи однієї половини ряду стоять стовпчиком. Глибше вкладати не можна. */
 export type Column = PageElement[];
@@ -16,6 +18,7 @@ export type PhoneLayout = 'beside' | 'stacked';
  */
 export type Row = { columns: Column[]; phone?: 'stacked' };
 
-export type Block = { id: string; rows: Row[] };
+/** Назву блока бачить лише той, хто збирає сайт. */
+export type Block = { id: string; name: string; rows: Row[] };
 
 export type Page = { blocks: Block[] };
