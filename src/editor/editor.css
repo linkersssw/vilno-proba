@@ -46,7 +46,8 @@ body {
 }
 
 .editor-pick:focus-visible,
-.editor-action:focus-visible {
+.editor-action:focus-visible,
+.editor-history:focus-visible {
   outline: 3px solid #101828;
   outline-offset: 2px;
 }
@@ -115,6 +116,47 @@ body {
   background: #e4e7ec;
   color: #475467;
   cursor: not-allowed;
+}
+
+.editor-buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.editor-history {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 44 px — кнопки для пальця. */
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.875rem;
+  background: none;
+  color: #101828;
+  cursor: pointer;
+}
+
+.editor-history svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.editor-history:disabled {
+  color: #98a2b3;
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .editor-history:hover:not(:disabled) {
+    background: rgb(16 24 40 / 8%);
+  }
 }
 
 @media (min-width: 48rem) {
