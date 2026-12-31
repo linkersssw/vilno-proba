@@ -1,10 +1,13 @@
 import type { Page } from '../core/page.ts';
 import bicycle from './bicycle.jpg';
 
+export const siteName = 'Веломайстерня';
+
 export const samplePage: Page = {
   blocks: [
     {
       id: 'welcome',
+      name: 'Перший екран',
       rows: [
         {
           columns: [

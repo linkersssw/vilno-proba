@@ -1,4 +1,4 @@
-import type { Page, PageElement, PhoneLayout, Row } from './page.ts';
+import type { ButtonLook, Page, PageElement, PhoneLayout, Row } from './page.ts';
 
 type Place = { blockIndex: number; rowIndex: number; columnIndex: number; rows: Row[]; row: Row };
 
@@ -95,4 +95,30 @@ export function setPhoneLayout(page: Page, elementId: string, layout: PhoneLayou
 
   const { columns } = place.row;
   return replaceRows(page, place, place.rowIndex, 1, [layout === 'stacked' ? { columns, phone: layout } : { columns }]);
+}
+
+export function findElement(page: Page, elementId: string): PageElement | null {
+  const place = findPlace(page, elementId);
+  return place?.row.columns[place.columnIndex]?.find((element) => element.id === elementId) ?? null;
+}
+
+function replaceElement(page: Page, next: PageElement): Page {
+  const place = findPlace(page, next.id);
+  if (!place) return page;
+
+  const columns = place.row.columns.map((column) => column.map((element) => (element.id === next.id ? next : element)));
+  return replaceRows(page, place, place.rowIndex, 1, [{ ...place.row, columns }]);
+}
+
+/** Напис елемента. Для фото це опис, який читають уголос незрячим і показують, коли фото не завантажилось. */
+export function setText(page: Page, elementId: string, text: string): Page {
+  const element = findElement(page, elementId);
+  if (!element) return page;
+  if (element.kind === 'photo') return element.alt === text ? page : replaceElement(page, { ...element, alt: text });
+  return element.text === text ? page : replaceElement(page, { ...element, text });
+}
+
+export function setButtonLook(page: Page, elementId: string, look: ButtonLook): Page {
+  const element = findElement(page, elementId);
+  return element?.kind !== 'button' || element.look === look ? page : replaceElement(page, { ...element, look });
 }
