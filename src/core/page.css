@@ -37,6 +37,32 @@
   container-type: normal;
 }
 
+.page-photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 0.75rem;
+  object-fit: cover;
+}
+
+/* Коли в колонці лише фото, його висоту задає сусідня колонка. */
+.page-column-photo {
+  position: relative;
+  align-self: stretch;
+  min-height: clamp(10rem, 40cqi, 20rem);
+}
+
+.page-column-photo > * {
+  flex: 1;
+  width: 100%;
+}
+
+.page-column-photo .page-photo {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
 .page-heading,
 .page-text {
   margin: 0;
@@ -59,8 +85,10 @@
 }
 
 .page-button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
   min-height: 3rem;
-  padding: 0.625rem 1.25rem;
+  padding: 0.625rem clamp(0.5rem, 10cqi, 1.25rem);
   border: 2px solid var(--page-ink);
   border-radius: 0.75rem;
   font: inherit;

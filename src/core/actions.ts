@@ -40,6 +40,29 @@ export function findPartner(page: Page, elementId: string): PageElement | null {
   return place?.row.columns.find((_, index) => index !== place.columnIndex)?.[0] ?? null;
 }
 
+function singleElementBelow({ rows, row, rowIndex }: Place): PageElement | null {
+  const below = rows[rowIndex + 1]?.columns;
+  if (row.columns.length !== 2 || below?.length !== 1 || below[0]?.length !== 1) return null;
+  return below[0][0] ?? null;
+}
+
+/** Підсвічуємо лише той елемент, який можна додати, не розриваючи сусідній ряд. */
+export function findBelow(page: Page, elementId: string): PageElement | null {
+  const place = findPlace(page, elementId);
+  return place && singleElementBelow(place);
+}
+
+export function appendBelow(page: Page, elementId: string): Page {
+  const place = findPlace(page, elementId);
+  const below = place && singleElementBelow(place);
+  if (!place || !below) return page;
+
+  const columns = place.row.columns.map((column, index) =>
+    index === place.columnIndex ? [...column, below] : column,
+  );
+  return replaceRows(page, place, place.rowIndex, 2, [{ columns }]);
+}
+
 export function placeBeside(page: Page, elementId: string): Page {
   const place = findPlace(page, elementId);
   const neighborIndex = place && findNeighborRowIndex(place);
@@ -54,5 +77,7 @@ export function placeApart(page: Page, elementId: string): Page {
   const place = findPlace(page, elementId);
   if (!place || place.row.columns.length === 1) return page;
 
-  return replaceRows(page, place, place.rowIndex, 1, place.row.columns.map((column) => ({ columns: [column] })));
+  // Кожен елемент знову займає свій ряд, щоб можна було скласти іншу пару.
+  const rows = place.row.columns.flat().map((element) => ({ columns: [[element]] }));
+  return replaceRows(page, place, place.rowIndex, 1, rows);
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findNeighbor, findPartner, placeApart, placeBeside } from './actions.ts';
+import { appendBelow, findBelow, findNeighbor, findPartner, placeApart, placeBeside } from './actions.ts';
+import { emptyHistory, record, redo, undo } from './history.ts';
 
 // Ряди записані коротко: [['a'], ['b', 'c']] — «a» окремо, під ним «b» і «c» поруч.
 const makePage = (...blocks) => ({
@@ -71,6 +72,44 @@ test('половина з кількох елементів переходить
     { columns: [[{ id: 'c', kind: 'text', text: 'c' }]] },
   ] }] };
   assert.deepEqual(layout(placeBeside(page, 'c')), [[['a+b', 'c']]]);
+});
+
+test('«Додати знизу» складає заголовок, текст і кнопку поруч із фото', () => {
+  const page = makePage([['photo'], ['heading'], ['text'], ['button']]);
+  const paired = deepFreeze(placeBeside(page, 'photo'));
+  assert.equal(findBelow(paired, 'heading')?.id, 'text');
+  const withText = deepFreeze(appendBelow(paired, 'heading'));
+  assert.equal(findBelow(withText, 'text')?.id, 'button');
+  const result = appendBelow(withText, 'heading');
+  assert.deepEqual(layout(result), [[['photo', 'heading+text+button']]]);
+  assert.equal(findPartner(result, 'button')?.id, 'photo');
+  assert.equal(findBelow(result, 'text'), null);
+  assert.deepEqual(placeApart(result, 'text'), page);
+});
+
+test('можна доповнювати обидві колонки, не змінюючи решту сторінки', () => {
+  const page = makePage([['a']], [['b'], ['c', 'd'], ['e'], ['f'], ['g']], [['h']]);
+  const left = appendBelow(page, 'c');
+  const right = appendBelow(left, 'd');
+  const both = appendBelow(right, 'e');
+  assert.deepEqual(layout(both), [[['a']], [['b'], ['c+e+g', 'd+f']], [['h']]]);
+  assert.deepEqual(layout(placeApart(both, 'f')), [[['a']], [['b'], ['c'], ['e'], ['g'], ['d'], ['f']], [['h']]]);
+});
+
+test('не забираємо елемент з іншого блока, з пари або через зайнятий ряд', () => {
+  const page = makePage([['a'], ['b', 'c'], ['d', 'e'], ['f'], ['g', 'h']], [['i']]);
+  for (const id of ['a', 'b', 'c', 'g', 'h', 'i', 'unknown']) {
+    assert.equal(findBelow(page, id), null);
+    assert.equal(appendBelow(page, id), page);
+  }
+});
+
+test('додавання в колонку можна скасувати й повторити однією дією', () => {
+  const page = makePage([['a', 'b'], ['c']]);
+  const next = appendBelow(page, 'b');
+  const back = undo(record(emptyHistory, page, next), next);
+  assert.equal(back.page, page);
+  assert.equal(redo(back.history, back.page).page, next);
 });
 
 test('дії не міняють стару сторінку', () => {
