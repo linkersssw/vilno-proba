@@ -1,9 +1,10 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { appendBelow, findBelow, findNeighbor, findPartner, placeApart, placeBeside } from '../core/actions.ts';
 import { canRedo, canUndo, emptyHistory, record, redo, undo } from '../core/history.ts';
 import type { Page, PageElement } from '../core/page.ts';
 import { PageView } from '../core/PageView.tsx';
 import { samplePage } from './samplePage.ts';
+import { historyShortcut } from './shortcuts.ts';
 import './editor.css';
 
 const kindNames: Record<PageElement['kind'], string> = {
@@ -17,7 +18,6 @@ function describe(element: PageElement) {
   return element.kind === 'photo' ? element.alt : element.text;
 }
 
-// Коли кнопка дії зникає, повертаємо людину з клавіатурою до вибраного елемента.
 function focusSelected() {
   document.querySelector<HTMLElement>('.editor-pick[aria-pressed="true"]')?.focus();
 }
@@ -42,30 +42,40 @@ export function Editor() {
   const below = selected && findBelow(page, selected.id);
   const preview = below ?? neighbor;
 
+  // Дія може прибрати кнопку або переставити елемент, на якому стояв фокус.
+  // Тоді повертаємо людину з клавіатурою до вибраного елемента.
+  const hadKeyboardFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (hadKeyboardFocus.current && document.activeElement === document.body) focusSelected();
+    hadKeyboardFocus.current = false;
+  }, [page]);
+
+  function showPage(next: Page) {
+    hadKeyboardFocus.current = document.activeElement?.matches('button:focus-visible') ?? false;
+    setPage(next);
+  }
+
   // Кожна дія спершу кладе теперішню сторінку в історію — тоді її можна відмінити.
   function act(action: (page: Page, elementId: string) => Page) {
     if (!selected) return;
     const next = action(page, selected.id);
     if (next === page) return;
-    if (action === appendBelow && !findBelow(next, selected.id) && document.activeElement?.matches(':focus-visible')) {
-      focusSelected();
-    }
     setHistory(record(history, page, next));
-    setPage(next);
+    showPage(next);
   }
 
   function handleUndo() {
     const step = undo(history, page);
     if (!step) return;
     setHistory(step.history);
-    setPage(step.page);
+    showPage(step.page);
   }
 
   function handleRedo() {
     const step = redo(history, page);
     if (!step) return;
     setHistory(step.history);
-    setPage(step.page);
+    showPage(step.page);
   }
 
   function deselectOnEmptyPlace(event: MouseEvent) {
@@ -77,15 +87,11 @@ export function Editor() {
   useEffect(() => {
     function onWindowKeyDown(event: globalThis.KeyboardEvent) {
       // Скасувати й повернути працюють і з клавіатури, як скрізь.
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      const shortcut = historyShortcut(event);
+      if (shortcut) {
         event.preventDefault();
-        if (event.shiftKey) handleRedo();
-        else handleUndo();
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
-        event.preventDefault();
-        handleRedo();
+        if (shortcut === 'undo') handleUndo();
+        else handleRedo();
         return;
       }
       if (event.key !== 'Escape') return;
@@ -129,12 +135,13 @@ export function Editor() {
           )}
         </p>
         <div className="editor-buttons">
+          {/* aria-disabled, а не disabled: вимкнена кнопка губить фокус, щойно крок був останній. */}
           <button
             className="editor-history"
             type="button"
             aria-label="Скасувати останню дію"
             title="Скасувати (Ctrl+Z)"
-            disabled={!canUndo(history)}
+            aria-disabled={!canUndo(history)}
             onClick={handleUndo}
           >
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -147,7 +154,7 @@ export function Editor() {
             type="button"
             aria-label="Повернути відмінену дію"
             title="Повернути (Ctrl+Y)"
-            disabled={!canRedo(history)}
+            aria-disabled={!canRedo(history)}
             onClick={handleRedo}
           >
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">

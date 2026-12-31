@@ -2,6 +2,8 @@
   --editor-blue: #0a5ce6;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background: #e8ebf0;
+  /* Без цього сторінка стрибає вбік, коли стає довшою за екран. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -177,13 +179,13 @@ body {
   stroke-width: 2;
 }
 
-.editor-history:disabled {
+.editor-history[aria-disabled='true'] {
   color: #98a2b3;
   cursor: not-allowed;
 }
 
 @media (hover: hover) {
-  .editor-history:hover:not(:disabled) {
+  .editor-history:hover:not([aria-disabled='true']) {
     background: rgb(16 24 40 / 8%);
   }
 }
