@@ -1,4 +1,5 @@
 export type PageElement =
+  | { id: string; kind: 'photo'; src: string; alt: string }
   | { id: string; kind: 'heading'; text: string }
   | { id: string; kind: 'text'; text: string }
   | { id: string; kind: 'button'; text: string; look: 'filled' | 'outlined' };

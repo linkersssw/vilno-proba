@@ -17,7 +17,13 @@ export function PageView({ page, wrapElement = (_, content) => content }: Props)
             <div className="page-row" key={row.columns[0]?.[0]?.id}>
               {row.columns.map((column) => (
                 <div
-                  className={column.every(({ kind }) => kind === 'button') ? 'page-column page-column-hug' : 'page-column'}
+                  className={
+                    column.length === 1 && column[0]?.kind === 'photo'
+                      ? 'page-column page-column-photo'
+                      : column.every(({ kind }) => kind === 'button')
+                        ? 'page-column page-column-hug'
+                        : 'page-column'
+                  }
                   key={column[0]?.id}
                 >
                   {column.map((element) => (
@@ -35,6 +41,8 @@ export function PageView({ page, wrapElement = (_, content) => content }: Props)
 
 function ElementView({ element }: { element: PageElement }) {
   switch (element.kind) {
+    case 'photo':
+      return <img className="page-photo" src={element.src} alt={element.alt} />;
     case 'heading':
       return <h1 className="page-heading">{element.text}</h1>;
     case 'text':

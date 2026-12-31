@@ -8,16 +8,23 @@ body {
   margin: 0;
 }
 
-.editor-canvas {
-  box-sizing: border-box;
+.editor {
+  display: flex;
+  flex-direction: column;
   min-height: 100dvh;
-  /* Місце під панеллю: інакше вона закрила б останній елемент. */
-  padding-bottom: 8rem;
+}
+
+.editor-canvas {
+  flex: 1;
 }
 
 .editor-element {
   position: relative;
   max-width: 100%;
+}
+
+.editor-element:has(.page-photo) {
+  width: 100%;
 }
 
 .editor-pick {
@@ -53,18 +60,18 @@ body {
 }
 
 .editor-bar {
-  position: fixed;
-  right: 0.75rem;
+  /* Панель може зайняти кілька рядків. Залишаємо під неї її справжню висоту. */
+  position: sticky;
   bottom: max(0.75rem, env(safe-area-inset-bottom));
-  left: 0.75rem;
   display: flex;
   box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  width: calc(100% - 1.5rem);
   max-width: 28rem;
   min-height: 4.5rem;
-  margin-inline: auto;
+  margin: 0.75rem auto max(0.75rem, env(safe-area-inset-bottom));
   padding: 0.75rem 0.75rem 0.75rem 1.25rem;
   border-radius: 1.25rem;
   background: #fff;
@@ -91,11 +98,12 @@ body {
 
 .editor-action {
   display: inline-flex;
-  flex: none;
+  flex: auto;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
   min-height: 3rem;
-  padding: 0 1.125rem;
+  padding: 0 0.625rem;
   border: 0;
   border-radius: 0.875rem;
   background: var(--editor-blue);
@@ -121,8 +129,29 @@ body {
 .editor-buttons {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
+}
+
+.editor-bar:has(.editor-action) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+.editor-bar:has(.editor-action) .editor-status {
+  padding-inline: 0.5rem;
+}
+
+.editor-apart {
+  background: #edf3ff;
+  color: var(--editor-blue);
+}
+
+.editor-apart svg {
+  display: none;
 }
 
 .editor-history {
@@ -161,7 +190,7 @@ body {
 
 @media (min-width: 48rem) {
   .editor-canvas {
-    padding: 2rem 2rem 8rem;
+    padding: 2rem;
   }
 
   .editor-canvas > .page {

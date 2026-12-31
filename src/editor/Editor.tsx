@@ -1,5 +1,5 @@
 import { useEffect, useState, type MouseEvent } from 'react';
-import { findNeighbor, findPartner, placeApart, placeBeside } from '../core/actions.ts';
+import { appendBelow, findBelow, findNeighbor, findPartner, placeApart, placeBeside } from '../core/actions.ts';
 import { canRedo, canUndo, emptyHistory, record, redo, undo } from '../core/history.ts';
 import type { Page, PageElement } from '../core/page.ts';
 import { PageView } from '../core/PageView.tsx';
@@ -7,10 +7,30 @@ import { samplePage } from './samplePage.ts';
 import './editor.css';
 
 const kindNames: Record<PageElement['kind'], string> = {
+  photo: 'Фото',
   heading: 'Заголовок',
   text: 'Текст',
   button: 'Кнопка',
 };
+
+function describe(element: PageElement) {
+  return element.kind === 'photo' ? element.alt : element.text;
+}
+
+// Коли кнопка дії зникає, повертаємо людину з клавіатурою до вибраного елемента.
+function focusSelected() {
+  document.querySelector<HTMLElement>('.editor-pick[aria-pressed="true"]')?.focus();
+}
+
+function actionHint(below: PageElement | null, partner: PageElement | null, neighbor: PageElement | null) {
+  if (below) {
+    const name = below.kind === 'button' ? `кнопка «${below.text}»` : kindNames[below.kind].toLowerCase();
+    return `Внизу колонки буде ${name}`;
+  }
+  if (partner) return '«Окремо» розділить весь ряд';
+  if (neighbor) return `Стане поруч із «${describe(neighbor)}»`;
+  return 'Сусіди вже стоять по двоє. Спершу розведіть їх';
+}
 
 export function Editor() {
   const [page, setPage] = useState<Page>(samplePage);
@@ -19,12 +39,17 @@ export function Editor() {
 
   const partner = selected && findPartner(page, selected.id);
   const neighbor = selected && findNeighbor(page, selected.id);
+  const below = selected && findBelow(page, selected.id);
+  const preview = below ?? neighbor;
 
   // Кожна дія спершу кладе теперішню сторінку в історію — тоді її можна відмінити.
   function act(action: (page: Page, elementId: string) => Page) {
     if (!selected) return;
     const next = action(page, selected.id);
     if (next === page) return;
+    if (action === appendBelow && !findBelow(next, selected.id) && document.activeElement?.matches(':focus-visible')) {
+      focusSelected();
+    }
     setHistory(record(history, page, next));
     setPage(next);
   }
@@ -64,8 +89,7 @@ export function Editor() {
         return;
       }
       if (event.key !== 'Escape') return;
-      // Кнопка дії зараз зникне. Без цього людина з клавіатурою опинилася б на початку сторінки.
-      document.querySelector<HTMLElement>('.editor-pick[aria-pressed="true"]')?.focus();
+      focusSelected();
       setSelected(null);
     }
     window.addEventListener('keydown', onWindowKeyDown);
@@ -78,13 +102,13 @@ export function Editor() {
         <PageView
           page={page}
           wrapElement={(element, content) => (
-            <div className={element.id === neighbor?.id ? 'editor-element editor-element-neighbor' : 'editor-element'}>
+            <div className={element.id === preview?.id ? 'editor-element editor-element-neighbor' : 'editor-element'}>
               {/* Кнопка сайту в редакторі не натискається: торкання вибирає її, як і будь-який елемент. */}
               <div inert>{content}</div>
               <button
                 className="editor-pick"
                 type="button"
-                aria-label={`${kindNames[element.kind]}: ${element.text}`}
+                aria-label={`${kindNames[element.kind]}: ${describe(element)}`}
                 aria-pressed={element.id === selected?.id}
                 onClick={() => setSelected(element)}
               />
@@ -98,13 +122,7 @@ export function Editor() {
           {selected ? (
             <>
               <strong>{kindNames[selected.kind]}</strong>
-              <span>
-                {partner
-                  ? `Стоїть поруч із «${partner.text}»`
-                  : neighbor
-                    ? `Стане поруч із «${neighbor.text}»`
-                    : 'Сусіди вже стоять по двоє. Спершу розведіть їх'}
-              </span>
+              <span>{actionHint(below, partner, neighbor)}</span>
             </>
           ) : (
             'Торкніться елемента на сторінці'
@@ -139,7 +157,7 @@ export function Editor() {
           </button>
           {selected && (
             <button
-              className="editor-action"
+              className={below ? 'editor-action editor-apart' : 'editor-action'}
               type="button"
               disabled={!partner && !neighbor}
               onClick={() => act(partner ? placeApart : placeBeside)}
@@ -152,6 +170,11 @@ export function Editor() {
                 )}
               </svg>
               {partner ? 'Окремо' : 'Поруч'}
+            </button>
+          )}
+          {below && (
+            <button className="editor-action" type="button" onClick={() => act(appendBelow)}>
+              Додати знизу
             </button>
           )}
         </div>
