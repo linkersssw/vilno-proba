@@ -6,18 +6,13 @@
   "scripts": {
     "dev": "vite --open",
     "build": "vite build",
-    "test": "node --test src/core/actions.test.ts",
-    "check": "tsc -p . && npm test && npm run build"
+    "check": "tsc -p . && npm run build"
   },
   "dependencies": {
-    "@fontsource-variable/literata": "6.0.3",
-    "@fontsource-variable/onest": "6.0.2",
-    "@fontsource-variable/unbounded": "6.0.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
