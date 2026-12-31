@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --open",
     "build": "vite build",
-    "check": "tsc -p . && npm run build"
+    "test": "node --test \"src/**/*.test.mjs\"",
+    "check": "tsc -p . && npm test && npm run build"
   },
   "dependencies": {
     "react": "19.3.1",

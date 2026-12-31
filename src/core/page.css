@@ -1,0 +1,90 @@
+.page {
+  --page-ink: #16243d;
+  --page-gap: 1rem;
+  container: page / inline-size;
+  background: #fff;
+  color: var(--page-ink);
+}
+
+.page-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  padding: 3rem 1.5rem;
+}
+
+.page-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--page-gap);
+}
+
+.page-column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--page-gap);
+  min-width: 0;
+  /* Розмір заголовка залежить від ширини половини, а не екрана: у вузькій він сам меншає. */
+  container-type: inline-size;
+}
+
+/* Кнопки займають стільки місця, скільки їм треба, інакше між двома поруч була б діра. */
+.page-column-hug {
+  flex: 0 1 auto;
+  min-width: auto;
+  container-type: normal;
+}
+
+.page-heading,
+.page-text {
+  margin: 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.page-heading {
+  font-size: clamp(1.5rem, 10cqi, 4rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.page-text {
+  max-width: 36em;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.page-button {
+  min-height: 3rem;
+  padding: 0.625rem 1.25rem;
+  border: 2px solid var(--page-ink);
+  border-radius: 0.75rem;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.page-button-filled {
+  background: var(--page-ink);
+  color: #fff;
+}
+
+.page-button-outlined {
+  background: transparent;
+  color: var(--page-ink);
+}
+
+@container page (min-width: 48rem) {
+  .page-block {
+    --page-gap: 1.5rem;
+    padding: 6rem 5rem;
+  }
+
+  .page-text {
+    font-size: 1.25rem;
+  }
+}

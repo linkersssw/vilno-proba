@@ -1,0 +1,129 @@
+:root {
+  --editor-blue: #0a5ce6;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: #e8ebf0;
+}
+
+body {
+  margin: 0;
+}
+
+.editor-canvas {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  /* Місце під панеллю: інакше вона закрила б останній елемент. */
+  padding-bottom: 8rem;
+}
+
+.editor-element {
+  position: relative;
+  max-width: 100%;
+}
+
+.editor-pick {
+  position: absolute;
+  inset: -0.375rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 0.5rem;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+  .editor-pick:hover {
+    border-color: rgb(10 92 230 / 45%);
+  }
+}
+
+.editor-element-neighbor .editor-pick {
+  border: 2px dashed var(--editor-blue);
+}
+
+.editor-pick[aria-pressed='true'] {
+  border: 2px solid var(--editor-blue);
+}
+
+.editor-pick:focus-visible,
+.editor-action:focus-visible {
+  outline: 3px solid #101828;
+  outline-offset: 2px;
+}
+
+.editor-bar {
+  position: fixed;
+  right: 0.75rem;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  left: 0.75rem;
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: 28rem;
+  min-height: 4.5rem;
+  margin-inline: auto;
+  padding: 0.75rem 0.75rem 0.75rem 1.25rem;
+  border-radius: 1.25rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(16 24 40 / 10%), 0 12px 32px rgb(16 24 40 / 18%);
+  color: #101828;
+}
+
+.editor-status {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.editor-status span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #475467;
+  font-size: 0.875rem;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.editor-action {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 1.125rem;
+  border: 0;
+  border-radius: 0.875rem;
+  background: var(--editor-blue);
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.editor-action svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.editor-action:disabled {
+  background: #e4e7ec;
+  color: #475467;
+  cursor: not-allowed;
+}
+
+@media (min-width: 48rem) {
+  .editor-canvas {
+    padding: 2rem 2rem 8rem;
+  }
+
+  .editor-canvas > .page {
+    max-width: 64rem;
+    margin-inline: auto;
+  }
+}
