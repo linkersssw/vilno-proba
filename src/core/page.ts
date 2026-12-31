@@ -7,8 +7,14 @@ export type PageElement =
 /** Елементи однієї половини ряду стоять стовпчиком. Глибше вкладати не можна. */
 export type Column = PageElement[];
 
-/** Одна колонка — елемент на всю ширину, дві — елементи поруч. */
-export type Row = { columns: Column[] };
+/** Як ряд із двох колонок стоїть на телефоні: поруч або одне під одним. */
+export type PhoneLayout = 'beside' | 'stacked';
+
+/**
+ * Одна колонка — елемент на всю ширину, дві — елементи поруч.
+ * Телефон успадковує вигляд комп’ютера, тому `phone` є лише там, де він інший.
+ */
+export type Row = { columns: Column[]; phone?: 'stacked' };
 
 export type Block = { id: string; rows: Row[] };
 

@@ -56,6 +56,7 @@ body {
 
 .editor-pick:focus-visible,
 .editor-action:focus-visible,
+.editor-choice button:focus-visible,
 .editor-history:focus-visible {
   outline: 3px solid #101828;
   outline-offset: 2px;
@@ -147,6 +148,58 @@ body {
   padding-inline: 0.5rem;
 }
 
+/* На вузькому екрані сторінка й так телефонна, тож перемикач там зайвий. */
+.editor-view {
+  display: none;
+}
+
+.editor-choice {
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  border-radius: 0.875rem;
+  background: #eceef2;
+}
+
+.editor-choice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  color: #475467;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.editor-choice button[aria-pressed='true'] {
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(16 24 40 / 16%);
+  color: #101828;
+}
+
+.editor-choice svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+}
+
+.editor-phone-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.5rem;
+  padding-left: 0.5rem;
+  font-size: 0.875rem;
+}
+
 .editor-apart {
   background: #edf3ff;
   color: var(--editor-blue);
@@ -190,12 +243,34 @@ body {
   }
 }
 
+/* Та сама межа, що й у показі сторінки: ширше вже не телефон. */
+@media (min-width: 40rem) {
+  .editor-view {
+    display: flex;
+    justify-content: center;
+    padding-top: 1rem;
+  }
+
+  .editor-view .editor-choice {
+    background: #dbdfe6;
+  }
+
+  .editor-phone-view .editor-canvas > .page {
+    max-width: 24.375rem;
+    margin-inline: auto;
+  }
+
+  .editor:not(.editor-phone-view) .editor-phone-setting {
+    display: none;
+  }
+}
+
 @media (min-width: 48rem) {
   .editor-canvas {
     padding: 2rem;
   }
 
-  .editor-canvas > .page {
+  .editor:not(.editor-phone-view) .editor-canvas > .page {
     max-width: 64rem;
     margin-inline: auto;
   }

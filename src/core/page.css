@@ -106,6 +106,28 @@
   color: var(--page-ink);
 }
 
+/* Телефоном вважаємо ширину самої сторінки, а не екрана: так редактор показує його й на комп’ютері. */
+@container page (width < 40rem) {
+  .page-row-stacked {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .page-row-stacked > .page-column {
+    flex: none;
+  }
+
+  /* Сусідньої колонки збоку вже немає, тож фото знову має власну висоту. */
+  .page-row-stacked > .page-column-photo {
+    min-height: 0;
+  }
+
+  .page-row-stacked > .page-column-photo .page-photo {
+    position: static;
+    height: auto;
+  }
+}
+
 @container page (min-width: 48rem) {
   .page-block {
     --page-gap: 1.5rem;

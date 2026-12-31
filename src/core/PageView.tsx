@@ -14,7 +14,10 @@ export function PageView({ page, wrapElement = (_, content) => content }: Props)
       {page.blocks.map((block) => (
         <section className="page-block" key={block.id}>
           {block.rows.map((row) => (
-            <div className="page-row" key={row.columns[0]?.[0]?.id}>
+            <div
+              className={row.phone === 'stacked' ? 'page-row page-row-stacked' : 'page-row'}
+              key={row.columns[0]?.[0]?.id}
+            >
               {row.columns.map((column) => (
                 <div
                   className={

@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { appendBelow, findBelow, findNeighbor, findPartner, placeApart, placeBeside } from './actions.ts';
+import {
+  appendBelow,
+  findBelow,
+  findNeighbor,
+  findPartner,
+  findPhoneLayout,
+  placeApart,
+  placeBeside,
+  setPhoneLayout,
+} from './actions.ts';
 import { emptyHistory, record, redo, undo } from './history.ts';
 
 // Ряди записані коротко: [['a'], ['b', 'c']] — «a» окремо, під ним «b» і «c» поруч.
@@ -137,4 +146,45 @@ test('findPartner показує того, хто вже стоїть поруч
   assert.equal(findPartner(page, 'b')?.id, 'c');
   assert.equal(findPartner(page, 'c')?.id, 'b');
   assert.equal(findPartner(page, 'a'), null);
+});
+
+test('на телефоні ряд спершу стоїть поруч, як на комп’ютері', () => {
+  const page = makePage([['a', 'b'], ['c']]);
+  assert.equal(findPhoneLayout(page, 'a'), 'beside');
+  assert.equal(findPhoneLayout(page, 'c'), null);
+  assert.equal(findPhoneLayout(page, 'x'), null);
+});
+
+test('вибір для телефону стосується лише свого ряду й не міняє колонок', () => {
+  const page = deepFreeze(makePage([['a', 'b'], ['c', 'd']]));
+  const next = setPhoneLayout(page, 'b', 'stacked');
+  assert.equal(findPhoneLayout(next, 'a'), 'stacked');
+  assert.equal(findPhoneLayout(next, 'b'), 'stacked');
+  assert.equal(findPhoneLayout(next, 'c'), 'beside');
+  assert.deepEqual(layout(next), layout(page));
+});
+
+test('«поруч» на телефоні повертає сторінку такою, якою вона була', () => {
+  const page = makePage([['a', 'b']]);
+  assert.deepEqual(setPhoneLayout(setPhoneLayout(page, 'a', 'stacked'), 'a', 'beside'), page);
+});
+
+test('той самий вибір, самотній чи невідомий елемент нічого не міняють', () => {
+  const page = makePage([['a', 'b'], ['c']]);
+  const stacked = setPhoneLayout(page, 'a', 'stacked');
+  assert.notEqual(stacked, page);
+  assert.equal(setPhoneLayout(page, 'a', 'beside'), page);
+  assert.equal(setPhoneLayout(stacked, 'b', 'stacked'), stacked);
+  assert.equal(setPhoneLayout(page, 'c', 'stacked'), page);
+  assert.equal(setPhoneLayout(page, 'x', 'stacked'), page);
+});
+
+test('«Додати знизу» зберігає вибір для телефону', () => {
+  const page = setPhoneLayout(makePage([['a', 'b'], ['c']]), 'a', 'stacked');
+  assert.equal(findPhoneLayout(appendBelow(page, 'b'), 'a'), 'stacked');
+});
+
+test('після «Окремо» нова пара знову стоїть на телефоні поруч', () => {
+  const page = setPhoneLayout(makePage([['a', 'b']]), 'a', 'stacked');
+  assert.equal(findPhoneLayout(placeBeside(placeApart(page, 'a'), 'a'), 'a'), 'beside');
 });

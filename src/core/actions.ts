@@ -1,4 +1,4 @@
-import type { Page, PageElement, Row } from './page.ts';
+import type { Page, PageElement, PhoneLayout, Row } from './page.ts';
 
 type Place = { blockIndex: number; rowIndex: number; columnIndex: number; rows: Row[]; row: Row };
 
@@ -60,7 +60,7 @@ export function appendBelow(page: Page, elementId: string): Page {
   const columns = place.row.columns.map((column, index) =>
     index === place.columnIndex ? [...column, below] : column,
   );
-  return replaceRows(page, place, place.rowIndex, 2, [{ columns }]);
+  return replaceRows(page, place, place.rowIndex, 2, [{ ...place.row, columns }]);
 }
 
 export function placeBeside(page: Page, elementId: string): Page {
@@ -80,4 +80,19 @@ export function placeApart(page: Page, elementId: string): Page {
   // Кожен елемент знову займає свій ряд, щоб можна було скласти іншу пару.
   const rows = place.row.columns.flat().map((element) => ({ columns: [[element]] }));
   return replaceRows(page, place, place.rowIndex, 1, rows);
+}
+
+/** Як ряд цього елемента стоїть на телефоні. `null` — елемент у ряду сам, вибирати нічого. */
+export function findPhoneLayout(page: Page, elementId: string): PhoneLayout | null {
+  const row = findPlace(page, elementId)?.row;
+  return row && row.columns.length > 1 ? (row.phone ?? 'beside') : null;
+}
+
+export function setPhoneLayout(page: Page, elementId: string, layout: PhoneLayout): Page {
+  const place = findPlace(page, elementId);
+  const current = findPhoneLayout(page, elementId);
+  if (!place || current === null || current === layout) return page;
+
+  const { columns } = place.row;
+  return replaceRows(page, place, place.rowIndex, 1, [layout === 'stacked' ? { columns, phone: layout } : { columns }]);
 }

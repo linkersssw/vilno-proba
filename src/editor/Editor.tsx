@@ -1,8 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
-import { appendBelow, findBelow, findNeighbor, findPartner, placeApart, placeBeside } from '../core/actions.ts';
+import {
+  appendBelow,
+  findBelow,
+  findNeighbor,
+  findPartner,
+  findPhoneLayout,
+  placeApart,
+  placeBeside,
+  setPhoneLayout,
+} from '../core/actions.ts';
 import { canRedo, canUndo, emptyHistory, record, redo, undo } from '../core/history.ts';
 import type { Page, PageElement } from '../core/page.ts';
 import { PageView } from '../core/PageView.tsx';
+import { Choice } from './Choice.tsx';
 import { samplePage } from './samplePage.ts';
 import { historyShortcut } from './shortcuts.ts';
 import './editor.css';
@@ -27,7 +37,7 @@ function actionHint(below: PageElement | null, partner: PageElement | null, neig
     const name = below.kind === 'button' ? `кнопка «${below.text}»` : kindNames[below.kind].toLowerCase();
     return `Внизу колонки буде ${name}`;
   }
-  if (partner) return '«Окремо» розділить весь ряд';
+  if (partner) return '«Окремо» розділить ряд на всіх екранах';
   if (neighbor) return `Стане поруч із «${describe(neighbor)}»`;
   return 'Сусіди вже стоять по двоє. Спершу розведіть їх';
 }
@@ -36,10 +46,12 @@ export function Editor() {
   const [page, setPage] = useState<Page>(samplePage);
   const [history, setHistory] = useState(emptyHistory);
   const [selected, setSelected] = useState<PageElement | null>(null);
+  const [view, setView] = useState<'computer' | 'phone'>('computer');
 
   const partner = selected && findPartner(page, selected.id);
   const neighbor = selected && findNeighbor(page, selected.id);
   const below = selected && findBelow(page, selected.id);
+  const phoneLayout = selected && findPhoneLayout(page, selected.id);
   const preview = below ?? neighbor;
 
   // Дія може прибрати кнопку або переставити елемент, на якому стояв фокус.
@@ -103,7 +115,35 @@ export function Editor() {
   });
 
   return (
-    <div className="editor">
+    <div className={view === 'phone' ? 'editor editor-phone-view' : 'editor'}>
+      <div className="editor-view">
+        <Choice
+          label="Як показати сторінку"
+          value={view}
+          onChange={setView}
+          options={[
+            {
+              value: 'computer',
+              name: 'Комп’ютер',
+              icon: (
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path d="M3 4h18v12H3zM8 20h8M12 16v4" />
+                </svg>
+              ),
+            },
+            {
+              value: 'phone',
+              name: 'Телефон',
+              icon: (
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                  <path d="M7 2.5h10v19H7zM11 18h2" />
+                </svg>
+              ),
+            },
+          ]}
+        />
+      </div>
+
       <main className="editor-canvas" onClick={deselectOnEmptyPlace}>
         <PageView
           page={page}
@@ -134,6 +174,20 @@ export function Editor() {
             'Торкніться елемента на сторінці'
           )}
         </p>
+        {selected && phoneLayout && (
+          <div className="editor-phone-setting">
+            <span aria-hidden="true">На телефоні</span>
+            <Choice
+              label="Ряд на телефоні"
+              value={phoneLayout}
+              onChange={(layout) => act((current, elementId) => setPhoneLayout(current, elementId, layout))}
+              options={[
+                { value: 'beside', name: 'Поруч' },
+                { value: 'stacked', name: 'Одне під одним' },
+              ]}
+            />
+          </div>
+        )}
         <div className="editor-buttons">
           {/* aria-disabled, а не disabled: вимкнена кнопка губить фокус, щойно крок був останній. */}
           <button
